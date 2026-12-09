@@ -118,7 +118,6 @@ export default function CompanyPage() {
 
           <aside className="md:sticky md:top-24">
             <div className="glass rounded-3xl p-6 md:p-8 text-center">
-              <p className="text-sm uppercase tracking-widest text-muted mb-2">Un giro al giorno</p>
               <p className="font-baloo font-bold text-2xl mb-2">{wheelName ? `Ruota ${wheelName}` : 'Gira la ruota'}</p>
               <p className="text-sm text-muted mb-5">{company.name} è una delle aziende di questa ruota: il premio può arrivare da una qualsiasi di esse.</p>
               <button

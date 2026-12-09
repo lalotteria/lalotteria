@@ -54,7 +54,6 @@ export default function DrawPage() {
   return (
     <PageShell>
       <div className="max-w-2xl mx-auto px-4 md:px-7 py-12 text-center">
-        <p className="text-sm uppercase tracking-widest text-muted mb-2">Estrazione finale</p>
         <h1 className="font-baloo font-bold text-4xl md:text-6xl tracking-tight mb-2">{d.prize_name}</h1>
         <p className="text-muted mb-8">{d.name}{d.draw_at ? ` · ${new Date(d.draw_at).toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' })}` : ''}</p>
         {d.description && <p className="mb-8 text-muted">{d.description}</p>}

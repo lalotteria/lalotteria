@@ -146,8 +146,6 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
       <div className="max-w-3xl mx-auto px-4 md:px-7 py-8 md:py-12 flex flex-col items-center">
         <Link href="/app" className="self-start inline-flex items-center gap-2 text-sm text-muted hover:text-gold transition mb-6"><ArrowLeft size={16} aria-hidden /> Torna alle ruote</Link>
 
-        <p className="text-sm uppercase tracking-widest text-muted mb-1">Ruota</p>
-        {info.parent && <p className="text-center text-sm font-semibold uppercase tracking-wider text-muted mb-1">{info.parent.name}</p>}
         <h1 className="font-baloo font-bold text-4xl md:text-6xl tracking-tight text-center mb-2"><span className="text-gold">{info.category?.name ?? 'generale'}</span></h1>
         <p className="text-muted text-center mb-2">Un giro al giorno in totale. Il premio può arrivare da una qualsiasi delle aziende di questa ruota.</p>
         {info.companies.length > 0 && (

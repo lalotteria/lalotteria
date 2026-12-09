@@ -328,7 +328,6 @@ header { animation: slideDown 0.6s ease-out forwards; }
         <div aria-hidden className="pointer-events-none absolute -z-10 top-1/2 -left-48 rounded-full blur-3xl" style={{ width: 520, height: 520, background: 'radial-gradient(circle, rgba(251,98,31,0.12), transparent 70%)' }} />
         <div className="max-w-4xl mx-auto px-7 flex flex-col items-center text-center">
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease }}>
-            <p className="inline-block rounded-full border border-gold/40 text-gold text-xs font-semibold uppercase tracking-widest px-4 py-1.5 mb-6">Un giro al giorno, un premio</p>
             <h1 className="text-5xl md:text-7xl font-bold font-baloo leading-tight mb-5">
               Scegli l&apos;azienda.<br />Gira la <span className="text-glow">ruota</span>.
             </h1>
@@ -360,7 +359,6 @@ header { animation: slideDown 0.6s ease-out forwards; }
         <div className="max-w-7xl mx-auto px-7">
           <Reveal className="mb-10 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="inline-flex items-center gap-2 text-gold text-sm font-semibold uppercase tracking-widest mb-2"><Star size={16} aria-hidden /> In evidenza</p>
               <h2 className="text-4xl md:text-5xl font-bold font-baloo tracking-tight">Aziende in vetrina</h2>
               <p className="text-lg text-muted mt-2">Le aziende da non perdere oggi.</p>
             </div>
@@ -646,7 +644,6 @@ header { animation: slideDown 0.6s ease-out forwards; }
                 <>
               {authMode === 'login' && demoOn ? (
                 <div>
-                  <p className="inline-block rounded-full border border-gold/40 bg-gold/10 text-gold text-xs font-semibold px-3 py-1 mb-4">Modalità demo</p>
                   <h2 className="text-3xl md:text-4xl font-bold font-baloo mb-2">Come vuoi <span className="text-gold">provare</span> La Lotteria?</h2>
                   <p className="text-sm text-muted mb-7">Scegli un profilo ed entra con un clic: nessuna password, dati di esempio.</p>
                   <div className="grid sm:grid-cols-2 gap-3">
