@@ -1,0 +1,112 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight, Gift } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { API_URL, type Company } from '../../../lib/api';
+import type { CatalogCategory } from '../../../lib/catalog';
+import SearchBox from '../../_catalog/SearchBox';
+import CategoryIcon from '../../_catalog/CategoryIcon';
+import CompanyCard from '../../_catalog/CompanyCard';
+import Countdown from './Countdown';
+
+type Wheel = { id: string; name: string; slug: string; sub_slug: string | null; icon: string | null; parent_id: string; parent_name: string; kind: 'sub' | 'altro'; count: number };
+type Status = { can_spin: boolean; next_spin_at: string | null; bonus_spins?: number } | null;
+
+// Home dell'utente: si sceglie la ruota (una per sottocategoria), si cerca un'azienda, si scoprono le aziende in evidenza
+export default function UserHome({
+  name, status, companies, loadError, onCountdownDone,
+}: { name: string; status: Status; companies: Company[] | null; loadError: string | null; onCountdownDone: () => void }) {
+  const [categories, setCategories] = useState<CatalogCategory[] | null>(null);
+  const [wheels, setWheels] = useState<Wheel[]>([]);
+  const [featured, setFeatured] = useState<Company[]>([]);
+
+  useEffect(() => {
+    fetch(`${API_URL}/categories`).then((r) => r.json()).then((d) => { setCategories(d.categories || []); setWheels(d.wheels || []); }).catch(() => setCategories([]));
+    fetch(`${API_URL}/vetrina`).then((r) => r.json()).then((d) => setFeatured(d.companies || [])).catch(() => {});
+  }, []);
+
+  // ruote raggruppate per categoria
+  const groups = Object.values(wheels.reduce<Record<string, { id: string; name: string; icon: string | null; items: Wheel[] }>>((acc, w) => {
+    (acc[w.parent_id] ||= { id: w.parent_id, name: w.parent_name, icon: w.icon, items: [] }).items.push(w);
+    return acc;
+  }, {}));
+  const canSpin = !!status?.can_spin;
+
+  return (
+    <section aria-labelledby="home-title" className="min-w-0">
+      <h1 id="home-title" className="font-baloo font-bold text-3xl md:text-5xl tracking-tight mb-2">
+        Ciao {name}, <span className="text-gold">scegli la tua ruota!</span>
+      </h1>
+      <p className="text-muted mb-1">Un giro al giorno in totale. Ogni sottocategoria ha la sua ruota: il premio può arrivare da una qualsiasi delle sue aziende.</p>
+
+      <div className="mb-8 min-h-[3rem]">
+        <AnimatePresence mode="wait">
+          {status && !canSpin && status.next_spin_at ? (
+            <motion.div key="cd" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-3">
+              <p className="text-sm text-muted mb-2">Hai già girato oggi. Il prossimo giro tra:</p>
+              <Countdown until={status.next_spin_at} onDone={onCountdownDone} />
+            </motion.div>
+          ) : status ? (
+            <motion.p key="ok" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 text-sm font-semibold text-gold">
+              {(status.bonus_spins ?? 0) > 0 && !canSpin ? '' : 'Il tuo giro di oggi è disponibile: scegli una ruota.'}
+            </motion.p>
+          ) : null}
+        </AnimatePresence>
+      </div>
+
+      {loadError && <p role="alert" className="mb-6 text-sm text-orange">{loadError}</p>}
+
+      <div className="mb-10"><SearchBox companies={companies ?? []} categories={categories ?? []} /></div>
+
+      <h2 className="font-baloo font-bold text-2xl mb-4">Le ruote</h2>
+      {categories === null ? (
+        <div className="grid sm:grid-cols-2 gap-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 rounded-3xl bg-white/5 animate-pulse" />)}</div>
+      ) : groups.length === 0 ? (
+        <p className="glass rounded-3xl p-8 text-center text-muted">Nessuna ruota disponibile al momento.</p>
+      ) : (
+        <div className="space-y-8">
+          {groups.map((g) => (
+            <div key={g.id}>
+              <h3 className="font-baloo font-bold text-lg mb-3 flex items-center gap-2 text-gold"><CategoryIcon icon={g.icon} size={18} className="text-gold" /> {g.name}</h3>
+              <div className="grid sm:grid-cols-2 gap-4">
+                {g.items.map((w) => (
+                  <div key={w.id} className="glass rounded-3xl p-5 flex flex-col gap-4 hover:border-gold/40 transition">
+                    <div className="flex items-center gap-3">
+                      <span className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-orange/25 to-gold/15 ring-1 ring-gold/25 flex items-center justify-center"><CategoryIcon icon={w.icon} size={24} className="text-gold" /></span>
+                      <div className="min-w-0">
+                        <p className="font-baloo font-bold text-xl leading-tight truncate">{w.name}</p>
+                        <p className="text-xs text-muted">{w.count} {w.count === 1 ? 'azienda' : 'aziende'} in questa ruota</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <Link href={w.sub_slug ? `/aziende?cat=${w.slug}&sub=${w.sub_slug}` : `/aziende?cat=${w.slug}`} className="text-xs font-semibold text-muted hover:text-gold transition">Vedi le aziende</Link>
+                      <Link href={`/gioca/categoria/${w.id}`} className="inline-flex items-center gap-2 rounded-full bg-orange px-5 py-2.5 text-sm font-bold btn-glow transition">
+                        {canSpin ? 'Gira la ruota' : 'Apri la ruota'} <ArrowRight size={16} aria-hidden />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {featured.length > 0 && (
+        <div className="mt-12">
+          <h2 className="font-baloo font-bold text-2xl mb-1 flex items-center gap-2"><Gift size={22} className="text-orange" aria-hidden /> In evidenza</h2>
+          <p className="text-sm text-muted mb-4">Aziende che offrono premi in questo periodo.</p>
+          <div className="grid sm:grid-cols-2 gap-5">
+            {featured.map((c, i) => <CompanyCard key={c.id} company={c} index={i} />)}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-10">
+        <Link href="/aziende" className="inline-flex items-center gap-2 rounded-full border border-white/20 hover:border-gold/60 px-6 py-3 font-bold transition">Cerca tra tutte le aziende <ArrowRight size={16} aria-hidden /></Link>
+      </div>
+    </section>
+  );
+}

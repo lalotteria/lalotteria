@@ -13,3 +13,29 @@ body {
     margin: 0;
     padding: 0;
 }
+/* Condivisi tra landing e /app */
+@keyframes glow {
+    0%, 100% { text-shadow: 0 0 20px rgba(255, 192, 28, 0.3), 0 0 40px rgba(251, 98, 31, 0.2); }
+    50% { text-shadow: 0 0 30px rgba(255, 192, 28, 0.6), 0 0 60px rgba(251, 98, 31, 0.4); }
+}
+
+.text-glow { animation: glow 3s ease-in-out infinite; }
+.glass { background: rgba(2, 22, 100, 0.4); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+.glass:hover { border-color: rgba(255, 192, 28, 0.3); }
+.btn-glow:hover { box-shadow: 0 0 20px rgba(251, 98, 31, 0.6), 0 0 40px rgba(255, 192, 28, 0.3); }
+
+@media (prefers-reduced-motion: reduce) {
+    .text-glow { animation: none; }
+}
+
+
+/* Orbita dei premi: 5 cerchi che girano all'infinito attorno al centro */
+.orbit { width: var(--size); height: var(--size); --r: calc(var(--size) * 0.36); --b: clamp(6.5rem, calc(var(--size) * 0.27), 9.5rem); }
+.orbit-ring { animation: orbit-spin 60s linear infinite; }
+.orbit:hover .orbit-ring, .orbit:hover .orbit-counter { animation-play-state: paused; }
+.orbit-item { position: absolute; top: 50%; left: 50%; width: 0; height: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)); }
+.orbit-counter { position: absolute; width: var(--b); height: var(--b); margin: calc(var(--b) / -2) 0 0 calc(var(--b) / -2); animation: orbit-counter 60s linear infinite; transform: rotate(calc(var(--a) * -1)); }
+.orbit-badge { width: 100%; height: 100%; }
+@keyframes orbit-spin { to { transform: rotate(360deg); } }
+@keyframes orbit-counter { from { transform: rotate(calc(var(--a) * -1)); } to { transform: rotate(calc(var(--a) * -1 - 360deg)); } }
+@media (prefers-reduced-motion: reduce) { .orbit-ring, .orbit-counter { animation: none; } }

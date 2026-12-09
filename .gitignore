@@ -3,3 +3,13 @@ node_modules
 dist
 .env.local
 .DS_Store
+
+# pulizia
+_to_delete/
+**/_to_delete/
+*.backup
+*.broken-*
+graphify-out/
+apps/api/_seed-run.mjs
+tscheck/
+*.tsbuildinfo

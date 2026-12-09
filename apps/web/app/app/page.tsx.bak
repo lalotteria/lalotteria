@@ -1,0 +1,457 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { Gift, Loader2, LogOut, PartyPopper, Volume2, VolumeX, Trophy, Flame, Zap, ChevronDown } from 'lucide-react';
+import {
+  api,
+  ApiError,
+  clearSession,
+  formatDate,
+  getToken,
+  type Company,
+  type SpinResult,
+  type UserPremio,
+} from '../../lib/api';
+import { playClick, playTada, setSoundEnabled, soundEnabled } from '../../lib/sounds';
+import CrazyWheel, { type WheelHandle } from './_components/CrazyWheel';
+import PersonalizedHub from './_components/PersonalizedHub';
+import LiveFeed from './_components/LiveFeed';
+import Partners from './_components/Partners';
+import MyPrizes from './_components/MyPrizes';
+import Countdown from './_components/Countdown';
+import Modal, { CopyButton, ease } from './_components/Modal';
+
+type SpinStatus = { can_spin: boolean; next_spin_at: string | null };
+
+interface LeaderboardEntry {
+  position: number;
+  name: string;
+  value: number;
+  type: 'spins' | 'prizes';
+}
+
+export default function AppPage() {
+  const router = useRouter();
+  const reduce = useReducedMotion();
+  const wheel = useRef<WheelHandle>(null);
+
+  const [user, setUser] = useState<{ nome: string } | null>(null);
+  const [companies, setCompanies] = useState<Company[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [status, setStatus] = useState<SpinStatus | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const [spinError, setSpinError] = useState<string | null>(null);
+  const [win, setWin] = useState<SpinResult | null>(null);
+  const [winOpen, setWinOpen] = useState(false);
+  const [premi, setPremi] = useState<UserPremio[] | null>(null);
+  const [premiLoading, setPremiLoading] = useState(false);
+  const [premiOpen, setPremiOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sound, setSound] = useState(true);
+  const [leaderboardKey, setLeaderboardKey] = useState(0);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(true);
+  const [leaderboardTab, setLeaderboardTab] = useState<'spins' | 'prizes'>('spins');
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const logout = useCallback(() => {
+    clearSession();
+    router.replace('/');
+  }, [router]);
+
+  const handleAuthError = useCallback((err: unknown) => {
+    if (err instanceof ApiError && err.status === 401) {
+      clearSession();
+      router.replace('/?auth=login');
+      return true;
+    }
+    return false;
+  }, [router]);
+
+  useEffect(() => {
+    const token = getToken();
+    const stored = localStorage.getItem('user');
+    if (!token || !stored) {
+      router.replace('/?auth=login');
+      return;
+    }
+    try {
+      setUser(JSON.parse(stored));
+    } catch {
+      logout();
+      return;
+    }
+    setSound(soundEnabled());
+
+    const ctrl = new AbortController();
+    Promise.all([
+      api<{ companies: Company[] }>('/companies', { signal: ctrl.signal }),
+      api<SpinStatus>('/spin/status', { signal: ctrl.signal }),
+    ])
+      .then(([c, s]) => {
+        setCompanies(c.companies);
+        setStatus(s);
+      })
+      .catch((err) => {
+        if (ctrl.signal.aborted || handleAuthError(err)) return;
+        setLoadError((err as Error).message);
+      });
+    return () => ctrl.abort();
+  }, [router, logout, handleAuthError]);
+
+  const loadPremi = useCallback(async () => {
+    setPremiLoading(true);
+    try {
+      const data = await api<{ premi: UserPremio[] }>('/user/premi');
+      setPremi(data.premi);
+    } catch (err) {
+      handleAuthError(err);
+    } finally {
+      setPremiLoading(false);
+    }
+  }, [handleAuthError]);
+
+  useEffect(() => {
+    if (user) loadPremi();
+  }, [user, loadPremi]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const toggleSound = () => {
+    setSound((on) => {
+      setSoundEnabled(!on);
+      return !on;
+    });
+  };
+
+  const spin = async () => {
+    if (spinning || !status?.can_spin || !companies?.length) return;
+    if (sound) playClick();
+    setSpinning(true);
+    setSpinError(null);
+    try {
+      const result = await api<SpinResult>('/spin', { method: 'POST' });
+      await wheel.current?.spinTo(result.company_id);
+      if (sound) playTada();
+      const { default: confetti } = await import('canvas-confetti');
+      confetti({ particleCount: 160, spread: 100, origin: { y: 0.55 }, disableForReducedMotion: true });
+      setStatus({ can_spin: false, next_spin_at: result.next_spin_at });
+      setWin(result);
+      setWinOpen(true);
+      setLeaderboardKey((k) => k + 1);
+      loadPremi();
+    } catch (err) {
+      wheel.current?.resumeIdle();
+      if (handleAuthError(err)) return;
+      if (err instanceof ApiError && err.status === 429) {
+        setStatus({ can_spin: false, next_spin_at: String(err.data.next_spin_at) });
+      } else {
+        setSpinError((err as Error).message);
+      }
+    } finally {
+      setSpinning(false);
+    }
+  };
+
+  const closeWin = () => {
+    setWinOpen(false);
+    wheel.current?.resumeIdle();
+  };
+
+  const onCountdownDone = useCallback(() => setStatus({ can_spin: true, next_spin_at: null }), []);
+
+  const togglePremioUsed = async (id: string, used: boolean) => {
+    try {
+      await api(`/user/premi/${id}`, { method: 'PATCH', body: JSON.stringify({ used }) });
+      setPremi((list) => list?.map((p) => (p.id === id ? { ...p, used } : p)) ?? null);
+    } catch (err) {
+      handleAuthError(err);
+    }
+  };
+
+  const available = premi?.filter((p) => !p.used && new Date(p.expires_at) > new Date()).length ?? 0;
+
+  // Leaderboard data
+  const leaderboardData: LeaderboardEntry[] = [
+    { position: 1, name: 'Alex K.', value: 156, type: 'spins' },
+    { position: 2, name: 'Sofia M.', value: 143, type: 'spins' },
+    { position: 3, name: 'Marco R.', value: 128, type: 'spins' },
+    { position: 4, name: 'Giulia P.', value: 95, type: 'spins' },
+    { position: 5, name: 'Andrea V.', value: 87, type: 'spins' },
+  ];
+
+  const prizeLeaderboard: LeaderboardEntry[] = [
+    { position: 1, name: 'Marco R.', value: 12, type: 'prizes' },
+    { position: 2, name: 'Sofia M.', value: 11, type: 'prizes' },
+    { position: 3, name: 'Giulia P.', value: 9, type: 'prizes' },
+    { position: 4, name: 'Andrea V.', value: 8, type: 'prizes' },
+    { position: 5, name: 'Luca B.', value: 7, type: 'prizes' },
+  ];
+
+  const displayData = leaderboardTab === 'spins' ? leaderboardData : prizeLeaderboard;
+  const medals = ['🥇', '🥈', '🥉'];
+
+  if (!user) return <div className="min-h-screen bg-navy" />;
+
+  return (
+    <div className="relative isolate min-h-screen">
+      <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-br from-navy via-navy to-navy-dark" />
+
+      {/* HEADER */}
+      <header className="sticky top-0 z-30 glass">
+        <div className="max-w-7xl mx-auto px-4 md:px-7 py-4 flex items-center justify-between gap-4">
+          <button onClick={() => {}} className="font-baloo font-bold text-2xl tracking-tight cursor-default"><span className="text-orange text-glow">La</span>Lotteria</button>
+          <div className="flex items-center gap-2">
+            <button onClick={toggleSound} aria-pressed={sound} aria-label={sound ? 'Disattiva suoni' : 'Attiva suoni'} className="p-2.5 rounded-full text-muted hover:text-gold hover:bg-white/5 transition">
+              {sound ? <Volume2 size={20} /> : <VolumeX size={20} />}
+            </button>
+
+            <div ref={menuRef} className="relative">
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label="Menu account"
+                className="relative flex items-center gap-2 glass rounded-full pl-1.5 pr-4 py-1.5 hover:border-gold/50 transition"
+              >
+                <span className="w-8 h-8 rounded-full bg-gold text-navy-dark flex items-center justify-center text-sm font-bold">{user.nome.charAt(0).toUpperCase()}</span>
+                <span className="hidden sm:inline font-bold text-sm">{user.nome}</span>
+                {available > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-orange text-[11px] font-bold flex items-center justify-center" aria-label={`${available} premi disponibili`}>{available}</span>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {menuOpen && (
+                  <motion.div
+                    role="menu"
+                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.18, ease }}
+                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-white/10 p-2 shadow-2xl origin-top-right"
+                    style={{ background: 'rgba(10, 21, 64, 0.96)' }}
+                  >
+                    <button role="menuitem" autoFocus onClick={() => { setMenuOpen(false); setPremiOpen(true); loadPremi(); }} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-white/10 transition">
+                      <Gift size={18} className="text-gold" /> I miei premi
+                      {available > 0 && <span className="ml-auto text-xs text-gold">{available}</span>}
+                    </button>
+                    <button role="menuitem" onClick={logout} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-white/10 transition">
+                      <LogOut size={18} className="text-muted" /> Esci
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 md:px-7 py-8 md:py-12">
+        {/* 1. RUOTA */}
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-8 lg:gap-10 items-start mb-12">
+          <section aria-labelledby="wheel-title" className="flex flex-col items-center">
+            <h1 id="wheel-title" className="font-baloo font-bold text-3xl md:text-5xl text-center mb-2 tracking-tight">
+              Ciao {user.nome}, <span className="text-gold">gira e vinci!</span>
+            </h1>
+            <p className="text-muted text-center mb-8">Un giro al giorno. Si vince sempre.</p>
+
+            {loadError ? (
+              <div className="glass rounded-3xl p-8 text-center max-w-md">
+                <p className="font-bold mb-2">Impossibile caricare la ruota</p>
+                <p className="text-sm text-muted mb-5">{loadError}</p>
+                <button onClick={() => window.location.reload()} className="rounded-full bg-orange px-6 py-2.5 font-bold btn-glow transition">Riprova</button>
+              </div>
+            ) : companies === null ? (
+              <div className="w-full max-w-[500px] aspect-square rounded-full bg-white/5 animate-pulse" aria-label="Caricamento ruota" />
+            ) : (
+              <CrazyWheel ref={wheel} companies={companies} onSpinClick={spin} />
+            )}
+
+            <div className="mt-8 min-h-[6rem] flex flex-col items-center justify-center">
+              <AnimatePresence mode="wait">
+                {status && !status.can_spin && status.next_spin_at && !spinning ? (
+                  <motion.div key="countdown" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <Countdown until={status.next_spin_at} onDone={onCountdownDone} />
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+              {spinError && <p role="alert" className="text-sm text-orange">{spinError}</p>}
+            </div>
+          </section>
+
+          {/* PERSONALIZED HUB */}
+          <aside className="lg:sticky lg:top-16 h-screen overflow-y-auto">
+            <PersonalizedHub />
+          </aside>
+        </div>
+
+        {/* 2. STATS CARD */}
+        <div className="grid md:grid-cols-3 gap-4 my-12">
+          <div className="glass rounded-3xl p-6 text-center">
+            <Flame size={24} className="mx-auto text-orange mb-3" />
+            <p className="text-xs text-muted uppercase font-semibold mb-2">Spin Totali</p>
+            <p className="font-baloo font-bold text-3xl text-gold">24.5K</p>
+          </div>
+          <div className="glass rounded-3xl p-6 text-center">
+            <Zap size={24} className="mx-auto text-gold mb-3" />
+            <p className="text-xs text-muted uppercase font-semibold mb-2">Premi Distribuiti</p>
+            <p className="font-baloo font-bold text-3xl text-gold">1.2K</p>
+          </div>
+          <div className="glass rounded-3xl p-6 text-center">
+            <Trophy size={24} className="mx-auto text-gold mb-3" />
+            <p className="text-xs text-muted uppercase font-semibold mb-2">Utenti Attivi</p>
+            <p className="font-baloo font-bold text-3xl text-gold">892</p>
+          </div>
+        </div>
+
+        {/* 3. LIVE FEED */}
+        {companies && companies.length > 0 && <LiveFeed />}
+
+        {/* SPACING */}
+        <div className="h-1" />
+
+        {/* 4. CLASSIFICA GLOBALE */}
+        <section className="mb-12 glass rounded-3xl overflow-hidden">
+          <button
+            onClick={() => setLeaderboardOpen((v) => !v)}
+            aria-expanded={leaderboardOpen}
+            aria-controls="footer-leaderboard"
+            className="w-full flex items-center justify-between px-6 py-5 hover:bg-white/5 transition"
+          >
+            <span className="flex items-center gap-3 font-baloo font-bold text-xl">
+              <Trophy size={20} className="text-gold" /> Classifica Globale
+            </span>
+            <ChevronDown size={20} className="transition-transform" style={{ transform: leaderboardOpen ? 'rotate(180deg)' : 'none' }} />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {leaderboardOpen && (
+              <motion.div
+                id="footer-leaderboard"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.3, ease }}
+                className="overflow-hidden"
+              >
+                <div className="px-6 pb-6">
+                  <div role="tablist" aria-label="Tipo classifica" className="grid grid-cols-2 gap-1 p-1 rounded-full bg-navy-dark/60 mb-5">
+                    {(['spins', 'prizes'] as const).map((t) => (
+                      <button
+                        key={t}
+                        role="tab"
+                        aria-selected={leaderboardTab === t}
+                        onClick={() => setLeaderboardTab(t)}
+                        className={`relative py-2 rounded-full text-sm font-bold transition ${
+                          leaderboardTab === t ? 'text-navy-dark' : 'text-muted hover:text-white'
+                        }`}
+                      >
+                        {leaderboardTab === t && <motion.span layoutId="lb-pill" className="absolute inset-0 rounded-full bg-gold" transition={{ duration: 0.25, ease }} />}
+                        <span className="relative">{t === 'spins' ? 'Spin totali' : 'Premi vinti'}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <motion.ol
+                    key={leaderboardTab}
+                    role="tabpanel"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="space-y-2"
+                  >
+                    {displayData.map((entry, idx) => (
+                      <li key={`${entry.name}-${idx}`} className="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-3">
+                        <span className="w-7 text-center font-baloo font-bold text-lg">{medals[idx] ?? entry.position}</span>
+                        <div className="flex-1 flex items-center justify-between">
+                          <span className="font-bold text-sm">{entry.name}</span>
+                          <span className="text-gold font-bold text-sm">{entry.value} {leaderboardTab === 'spins' ? 'spin' : 'premi'}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </motion.ol>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+
+        {/* 5. PARTNERS */}
+        {companies && companies.length > 0 && <section className="py-12"><Partners companies={companies} /></section>}
+      </main>
+
+      {/* 6. FOOTER */}
+      <footer className="border-t border-white/5">
+        <div className="max-w-7xl mx-auto px-4 md:px-7 py-0">
+          <div className="grid md:grid-cols-3 gap-8">
+            <div>
+              <h3 className="font-baloo font-bold text-lg mb-4">Su La Lotteria</h3>
+              <ul className="space-y-2 text-sm text-muted">
+                <li><a href="#" className="hover:text-gold transition">Come funziona</a></li>
+                <li><a href="#" className="hover:text-gold transition">I nostri partner</a></li>
+                <li><a href="#" className="hover:text-gold transition">FAQ</a></li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-baloo font-bold text-lg mb-4">Legale</h3>
+              <ul className="space-y-2 text-sm text-muted">
+                <li><a href="#" className="hover:text-gold transition">Termini e Condizioni</a></li>
+                <li><a href="#" className="hover:text-gold transition">Privacy Policy</a></li>
+                <li><a href="#" className="hover:text-gold transition">Cookie Policy</a></li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-baloo font-bold text-lg mb-4">Contatti</h3>
+              <ul className="space-y-2 text-sm text-muted">
+                <li><a href="mailto:info@lalotteria.it" className="hover:text-gold transition">info@lalotteria.it</a></li>
+                <li><a href="#" className="hover:text-gold transition">Instagram</a></li>
+                <li><a href="#" className="hover:text-gold transition">Twitter</a></li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="text-center py-6 text-xs text-muted border-t border-white/5 mt-8">
+            <p>&copy; 2024 La Lotteria. Tutti i diritti riservati.</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* RECAP VINCITA */}
+      <Modal open={winOpen && win !== null} onClose={closeWin} label="Hai vinto" className="max-w-sm text-center">
+        {win && (
+          <>
+            <PartyPopper size={44} className="mx-auto text-gold mb-3" />
+            <p className="text-sm uppercase tracking-widest text-muted mb-1">Hai vinto</p>
+            <h2 className="font-baloo font-bold text-3xl text-gold leading-tight mb-1">{win.prize.name}</h2>
+            <p className="font-semibold mb-6">da {win.company.name}</p>
+            <CopyButton text={win.code} className="w-full justify-between text-lg mb-3" />
+            <p className="text-xs text-muted mb-6">Valido online e in negozio fino al <span className="text-white font-semibold">{formatDate(win.expires_at)}</span></p>
+            <div className="flex flex-col gap-2">
+              <button onClick={() => { closeWin(); setPremiOpen(true); }} className="rounded-full bg-orange px-6 py-3 font-bold btn-glow transition">I miei premi</button>
+              <button onClick={closeWin} className="rounded-full px-6 py-3 font-bold text-muted hover:text-white transition">Chiudi</button>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {/* I MIEI PREMI */}
+      <Modal open={premiOpen} onClose={() => setPremiOpen(false)} label="I miei premi" className="max-w-lg">
+        <h2 className="font-baloo font-bold text-3xl mb-6">I miei premi</h2>
+        <MyPrizes premi={premi} loading={premiLoading} onToggleUsed={togglePremioUsed} />
+      </Modal>
+    </div>
+  );
+}
