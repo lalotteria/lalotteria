@@ -803,12 +803,14 @@ app.post('/track', trackLimiter, (req, res) => {
 // GET /stats — numeri reali per la landing (pubblico)
 app.get('/stats', async (req, res) => {
   try {
-    const [users, premi, partners] = await Promise.all([
+    const [users, premi, comps] = await Promise.all([
       supabase.from('users').select('*', { count: 'exact', head: true }),
       supabase.from('user_premi').select('*', { count: 'exact', head: true }),
-      supabase.from('companies').select('*', { count: 'exact', head: true }).eq('is_partner', true),
+      selectCompanies(PRIZES_SEL, (q) => q),
     ]);
-    res.json({ users: users.count || 0, prizes_won: premi.count || 0, partners: partners.count || 0 });
+    // aziende partner = quelle visibili al pubblico con almeno un premio attivo (stesso elenco del catalogo)
+    const partners = comps.error ? 0 : (await playableCompanies(comps.data)).length;
+    res.json({ users: users.count || 0, prizes_won: premi.count || 0, partners });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
