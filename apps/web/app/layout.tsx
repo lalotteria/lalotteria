@@ -1,5 +1,6 @@
 import "./globals.css"
 import type { Metadata, Viewport } from "next"
+import ApiWake from "./_catalog/ApiWake"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
 const title = "La Lotteria — Un giro al giorno, un premio"
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="it">
       <body className="bg-navy text-white font-manrope">
         {children}
+        <ApiWake />
       </body>
     </html>
   )
