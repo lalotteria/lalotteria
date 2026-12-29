@@ -19,6 +19,15 @@ export type Company = {
   cover_url?: string | null;
   city?: string | null;
   featured_order?: number | null;
+  address?: string | null;
+  postal_code?: string | null;
+  province?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  public_email?: string | null;
+  facebook?: string | null;
+  tiktok?: string | null;
+  opening_hours?: string | null;
   lose_chance?: number;
   win_message?: string | null;
   lose_message?: string | null;

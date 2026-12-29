@@ -204,21 +204,10 @@ export function createWheel(supabase) {
     return { probs, forecast, expectedRemaining };
   }
 
-  // Estrae l'esito. Se vince, prenota l'esemplare in modo atomico (riprova se qualcuno lo ha appena preso).
-  async function draw(pool, now = new Date()) {
-    const { probs, forecast } = tierProbabilities(pool, now);
-    const u = crypto.randomInt(1_000_000_000) / 1_000_000_000;
-    let acc = 0;
-    let tier = 0;
-    for (const t of [1, 2, 3, 4]) {
-      acc += probs[t];
-      if (u < acc) { tier = t; break; }
-    }
-    const meta = { category_id: pool.categoryId, pool_size: pool.companies.length, probs, forecast: Math.round(forecast) };
-    if (!tier) return { won: false, meta };
-
+  // Prenota un esemplare di un premio della fascia indicata (atomico; riprova se qualcuno lo ha appena preso)
+  async function claimFromTier(pool, tier, meta) {
     const excluded = new Set();
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       const list = pool.prizes.filter((p) => p.tier === tier && p.remaining > 0 && !excluded.has(p.id));
       const byCompany = new Map();
       for (const p of list) byCompany.set(p.company_id, [...(byCompany.get(p.company_id) || []), p]);
@@ -240,7 +229,30 @@ export function createWheel(supabase) {
       }
       excluded.add(prize.id);
     }
-    return { won: false, meta: { ...meta, tier } };
+    return null;
+  }
+
+  // Estrae l'esito. OGNI GIRO VINCE: se l'estrazione per fasce non assegna nulla (o il premio estratto
+  // è finito nel frattempo) si ripiega sulle fasce più basse che hanno ancora premi disponibili.
+  async function draw(pool, now = new Date()) {
+    const { probs, forecast } = tierProbabilities(pool, now);
+    const u = crypto.randomInt(1_000_000_000) / 1_000_000_000;
+    let acc = 0;
+    let tier = 0;
+    for (const t of [1, 2, 3, 4]) {
+      acc += probs[t];
+      if (u < acc) { tier = t; break; }
+    }
+    const meta = { category_id: pool.categoryId, pool_size: pool.companies.length, probs, forecast: Math.round(forecast) };
+    const order = [];
+    if (tier) order.push(tier);
+    for (const t of [1, 2, 3, 4]) if (!order.includes(t)) order.push(t);
+    for (const t of order) {
+      if (!pool.prizes.some((p) => p.tier === t && p.remaining > 0)) continue;
+      const r = await claimFromTier(pool, t, t === tier ? meta : { ...meta, guaranteed: true });
+      if (r) return r;
+    }
+    return { won: false, meta };
   }
 
   async function releasePrize(prizeId) {

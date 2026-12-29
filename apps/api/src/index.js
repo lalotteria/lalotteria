@@ -35,6 +35,10 @@ const signupSchema = z.object({
   cognome: z.string().trim().max(100, 'Cognome troppo lungo').regex(/^[a-zA-ZÀ-ÿ\s'-]*$/, 'Cognome contiene caratteri non validi').optional(),
   phone: z.string().trim().max(30, 'Telefono troppo lungo').regex(/^[0-9+()\s-]*$/, 'Telefono non valido').optional(),
   marketing_consent: z.boolean().optional(),
+  // consenso (privacy policy) a essere contattato dalle aziende di cui vinci un premio
+  partner_contact_consent: z.boolean().optional(),
+  city: z.string().trim().max(80, 'Città troppo lunga').optional(),
+  birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data di nascita non valida').optional(),
   ref: z.string().trim().max(20).optional(),
 });
 
@@ -59,7 +63,10 @@ const validateBody = (schema) => (req, res, next) => {
 
 app.use(helmet());
 app.use(cors({ origin: (process.env.FRONTEND_URL || 'http://localhost:3000').split(',').map((u) => u.trim()), credentials: true }));
-app.use(express.json());
+// il caricamento di logo/copertina manda l'immagine in base64: serve un limite più alto solo su quella rotta
+const jsonSmall = express.json();
+const jsonBig = express.json({ limit: '8mb' });
+app.use((req, res, next) => (req.path === '/partner/upload' ? jsonBig(req, res, next) : jsonSmall(req, res, next)));
 
 // Registro: errori del server (5xx) e azioni di modifica fatte dagli admin, salvati in `events`
 app.use((req, res, next) => {
@@ -157,7 +164,7 @@ const rewardReferrer = async (referrerId) => {
 
 app.post('/auth/signup', authLimiter, validateBody(signupSchema), async (req, res) => {
   try {
-    const { email, password, nome, cognome, phone, marketing_consent, ref } = req.validated;
+    const { email, password, nome, cognome, phone, marketing_consent, partner_contact_consent, city, birth_date, ref } = req.validated;
 
     const hashedPassword = await bcryptjs.hash(password, 10);
 
@@ -176,12 +183,22 @@ app.post('/auth/signup', authLimiter, validateBody(signupSchema), async (req, re
       marketing_consent: marketing_consent === true ? true : undefined,
       referred_by: referrerId || undefined,
     });
+    // dati per le aziende partner (migrazione 013): se le colonne non ci sono, il retry sotto li scarta
+    const partnerFields = stripUndefined({
+      city: city || undefined,
+      birth_date: birth_date && !Number.isNaN(Date.parse(birth_date)) ? birth_date : undefined,
+      partner_contact_consent: partner_contact_consent === true ? true : undefined,
+      consent_at: partner_contact_consent === true ? new Date().toISOString() : undefined,
+    });
 
     let data;
     let error;
     // referral_code è unique: in caso di collisione (rarissima) riprova
     for (let attempt = 0; attempt < 3; attempt++) {
-      ({ data, error } = await supabase.from('users').insert([{ ...extended, referral_code: newReferralCode() }]).select());
+      ({ data, error } = await supabase.from('users').insert([{ ...extended, ...partnerFields, referral_code: newReferralCode() }]).select());
+      if (error && isMissingColumn(error) && Object.keys(partnerFields).length) {
+        ({ data, error } = await supabase.from('users').insert([{ ...extended, referral_code: newReferralCode() }]).select());
+      }
       if (!error || error.code !== '23505' || /email/i.test(error.message || '')) break;
     }
     // Migrazione 006 non ancora eseguita: iscrizione con i soli campi di base
@@ -560,6 +577,8 @@ const logEvent = (row) => {
 
 const COMPANY_BASE_COLS = 'id, name, description, website, instagram, logo_url, color, is_partner, partner_tagline, partner_story';
 const COMPANY_CATALOG_COLS = `${COMPANY_BASE_COLS}, category_id, subcategory_id, cover_url, city, featured_order`;
+// profilo pubblico dell'azienda (migrazione 013); vat_number e legal_name restano privati
+const COMPANY_PROFILE_COLS = 'address, postal_code, province, phone, whatsapp, public_email, facebook, tiktok, opening_hours';
 const COMPANY_WHEEL_COLS = 'wheel_active, lose_chance, win_message, lose_message';
 const PRIZES_SEL = 'prizes(id, name, weight, is_active, display_order, quantity, available_from, available_until, tier, won_count)';
 const PRIZES_SEL_007 = 'prizes(id, name, weight, is_active, display_order, quantity, available_from, available_until)';
@@ -577,6 +596,7 @@ const activeSlotCompanyIds = async () => {
 const SPONSOR_COLS = 'sponsor_status, sponsor_start, sponsor_end, sponsor_package, sponsor_fee';
 const selectCompanies = async (extra, build) => {
   const attempts = [
+    [`${COMPANY_CATALOG_COLS}, ${COMPANY_PROFILE_COLS}, ${COMPANY_WHEEL_COLS}, is_platform, ${SPONSOR_COLS}`, extra],
     [`${COMPANY_CATALOG_COLS}, ${COMPANY_WHEEL_COLS}, is_platform, ${SPONSOR_COLS}`, extra],
     [`${COMPANY_CATALOG_COLS}, ${COMPANY_WHEEL_COLS}, is_platform`, extra],
     [`${COMPANY_CATALOG_COLS}, ${COMPANY_WHEEL_COLS}`, extra],
@@ -2449,141 +2469,271 @@ app.post('/admin/partner-requests/:id/reject', requireAdmin, async (req, res) =>
   }
 });
 
-// ========== PARTNER SELF-SERVICE ENDPOINTS ==========
-// GET /partner/me — Get partner's own company info
+// ========== PORTALE PARTNER (area riservata dell'azienda) ==========
+// Ogni account partner è collegato a UNA azienda (users.company_id): tutto ciò che segue lavora solo su quella.
+const partnerCompanyId = async (req) => {
+  const { data, error } = await supabase.from('users').select('company_id').eq('id', req.user.id).maybeSingle();
+  if (error) throw error;
+  if (!data?.company_id) { const e = new Error('Nessuna azienda collegata a questo account'); e.status = 404; throw e; }
+  return data.company_id;
+};
+const partnerFail = (res, err) => res.status(err.status || 500).json({ error: err.message });
+
+// Campi del profilo che l'azienda può modificare da sola: [colonna, lunghezza massima, tipo]
+const PARTNER_PROFILE_FIELDS = {
+  name: [120, 'text'], legal_name: [160, 'text'], vat_number: [32, 'text'],
+  description: [600, 'text'], partner_tagline: [140, 'text'], partner_story: [3000, 'text'],
+  address: [200, 'text'], postal_code: [12, 'text'], city: [80, 'text'], province: [40, 'text'],
+  phone: [40, 'text'], whatsapp: [40, 'text'], public_email: [160, 'email'], opening_hours: [400, 'text'],
+  contact_name: [120, 'text'], contact_email: [160, 'email'], contact_phone: [40, 'text'],
+  website: [300, 'url'], instagram: [200, 'handle'], facebook: [300, 'url'], tiktok: [300, 'handle'],
+  logo_url: [600, 'media'], cover_url: [600, 'media'], color: [9, 'color'],
+};
+const cleanProfileValue = (kind, raw, max) => {
+  if (raw === null || raw === undefined) return null;
+  const v = String(raw).trim().slice(0, max);
+  if (!v) return null;
+  if (kind === 'email') { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new Error('Email non valida'); return v; }
+  if (kind === 'color') { if (!/^#[0-9a-fA-F]{6}$/.test(v)) throw new Error('Colore non valido (esempio: #fb621f)'); return v; }
+  if (kind === 'url') return /^https?:\/\//i.test(v) ? v : /^[a-z][a-z0-9+.-]*:/i.test(v) ? (() => { throw new Error('Link non valido'); })() : `https://${v}`;
+  if (kind === 'media') { if (!/^https?:\/\//i.test(v) && !v.startsWith('/')) throw new Error('Immagine non valida'); return v; }
+  if (kind === 'handle') { if (/^(javascript|data|vbscript):/i.test(v)) throw new Error('Link non valido'); return v; }
+  return v;
+};
+const PARTNER_PRIVATE = new Set(['sponsor_fee', 'sponsor_package', 'sponsor_status', 'sponsor_start', 'sponsor_end', 'internal_notes', 'next_followup', 'is_platform']);
+const partnerSafeCompany = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => !PARTNER_PRIVATE.has(k)));
+const profileCompleteness = (c) => {
+  const keys = ['name', 'description', 'logo_url', 'cover_url', 'address', 'city', 'phone', 'website', 'instagram', 'opening_hours', 'partner_tagline', 'partner_story'];
+  const done = keys.filter((k) => c[k] && String(c[k]).trim()).length;
+  return { percent: Math.round((done / keys.length) * 100), missing: keys.filter((k) => !(c[k] && String(c[k]).trim())) };
+};
+
+// GET /partner/me — scheda completa della propria azienda
 app.get('/partner/me', requirePartner, async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('users')
-      .select('company_id, nome, email')
-      .eq('id', req.user.id)
-      .single();
-    
+    const companyId = await partnerCompanyId(req);
+    const [{ data: company, error }, { data: user }] = await Promise.all([
+      supabase.from('companies').select('*').eq('id', companyId).single(),
+      supabase.from('users').select('nome, cognome, email').eq('id', req.user.id).maybeSingle(),
+    ]);
     if (error) throw error;
-    
-    // Get company details
-    const { data: company, error: companyErr } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('id', data.company_id)
-      .single();
-    
-    if (companyErr) throw companyErr;
-    
-    res.json({ company, user: data });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    let category = null;
+    const ids = [company.category_id, company.subcategory_id].filter(Boolean);
+    if (ids.length) {
+      const { data: cats } = await supabase.from('categories').select('id, name').in('id', ids);
+      category = { category: cats?.find((c) => c.id === company.category_id)?.name ?? null, subcategory: cats?.find((c) => c.id === company.subcategory_id)?.name ?? null };
+    }
+    const safe = partnerSafeCompany(company);
+    res.json({ company: safe, user, category, completeness: profileCompleteness(safe) });
+  } catch (err) { partnerFail(res, err); }
 });
 
-// PATCH /partner/me — Update partner's own company info (website, instagram, logo, story)
+// PATCH /partner/me — l'azienda aggiorna il proprio profilo (è lo stesso che vedono gli utenti sul sito)
 app.patch('/partner/me', requirePartner, async (req, res) => {
   try {
-    const { website, instagram, logo_url, partner_tagline, partner_story } = req.body;
-    
-    // Get partner's company_id from users table
-    const { data: userData, error: userErr } = await supabase
-      .from('users')
-      .select('company_id')
-      .eq('id', req.user.id)
-      .single();
-    
-    if (userErr) throw userErr;
-    
-    const { data, error } = await supabase
-      .from('companies')
-      .update({
-        website,
-        instagram,
-        logo_url,
-        partner_tagline,
-        partner_story,
-      })
-      .eq('id', userData.company_id)
-      .select();
-    
-    if (error) throw error;
-    if (!data?.length) return res.status(404).json({ error: 'Azienda non trovata' });
-    res.json({ company: data[0] });
+    const companyId = await partnerCompanyId(req);
+    const body = req.body || {};
+    const fields = {};
+    for (const [key, [max, kind]] of Object.entries(PARTNER_PROFILE_FIELDS)) {
+      if (body[key] === undefined) continue;
+      fields[key] = cleanProfileValue(kind, body[key], max);
+    }
+    if ('name' in fields && !fields.name) return res.status(400).json({ error: 'Il nome dell’azienda è obbligatorio' });
+    if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nessuna modifica da salvare' });
+
+    // se la migrazione 013 non è stata eseguita, salva almeno i campi che esistono già
+    let skipped = [];
+    let attempt = { ...fields };
+    let result;
+    for (let i = 0; i < 20; i++) {
+      result = await supabase.from('companies').update(attempt).eq('id', companyId).select('*').single();
+      if (!result.error) break;
+      const m = /'([a-z_]+)' column|column "?([a-z_]+)"?/i.exec(result.error.message || '');
+      const col = m && (m[1] || m[2]);
+      if (isMissingColumn(result.error) && col && col in attempt) { skipped.push(col); delete attempt[col]; if (!Object.keys(attempt).length) break; continue; }
+      break;
+    }
+    if (result?.error) throw result.error;
+    const safe = partnerSafeCompany(result.data);
+    res.json({ company: safe, completeness: profileCompleteness(safe), skipped });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (/non valid|obbligatori/i.test(err.message || '')) return res.status(400).json({ error: err.message });
+    partnerFail(res, err);
   }
 });
 
-// GET /partner/codes — Get partner's discount codes with usage stats
+// POST /partner/upload — logo o copertina (immagine in base64, max 5 MB) su Supabase Storage
+let mediaBucketReady = false;
+app.post('/partner/upload', requirePartner, async (req, res) => {
+  try {
+    const companyId = await partnerCompanyId(req);
+    const { kind, data } = req.body || {};
+    if (!['logo', 'cover'].includes(kind)) return res.status(400).json({ error: 'Tipo di immagine non valido' });
+    const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
+    if (!m) return res.status(400).json({ error: 'Carica un’immagine PNG, JPG o WebP' });
+    const buf = Buffer.from(m[3], 'base64');
+    if (buf.length > 5 * 1024 * 1024) return res.status(400).json({ error: 'Immagine troppo pesante (massimo 5 MB)' });
+    if (!mediaBucketReady) {
+      const { error: bErr } = await supabase.storage.createBucket('company-media', { public: true });
+      if (bErr && !/already exists|duplicate/i.test(bErr.message || '')) throw bErr;
+      mediaBucketReady = true;
+    }
+    const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
+    const path = `${companyId}/${kind}-${Date.now()}.${ext}`;
+    const up = await supabase.storage.from('company-media').upload(path, buf, { contentType: m[1], upsert: true });
+    if (up.error) throw up.error;
+    const url = supabase.storage.from('company-media').getPublicUrl(path).data.publicUrl;
+    const column = kind === 'logo' ? 'logo_url' : 'cover_url';
+    const { error } = await supabase.from('companies').update({ [column]: url }).eq('id', companyId);
+    if (error) throw error;
+    res.json({ url, kind });
+  } catch (err) { partnerFail(res, err); }
+});
+
+// GET /partner/codes — codici sconto dell'azienda con l'utilizzo
 app.get('/partner/codes', requirePartner, async (req, res) => {
   try {
-    // Get partner's company_id
-    const { data: userData, error: userErr } = await supabase
-      .from('users')
-      .select('company_id')
-      .eq('id', req.user.id)
-      .single();
-    
-    if (userErr) throw userErr;
-    
-    const { data, error } = await supabase
-      .from('discount_codes')
-      .select('*, redeemed_codes(count)')
-      .eq('company_id', userData.company_id)
-      .order('created_at', { ascending: false });
-    
+    const companyId = await partnerCompanyId(req);
+    const { data, error } = await supabase.from('discount_codes').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
     if (error) throw error;
-    
-    const codes = data.map(code => ({
-      ...code,
-      redemption_count: code.redeemed_codes?.length || 0,
-      usage_percentage: (code.used_count / code.max_uses * 100).toFixed(1),
-    }));
-    
-    res.json({ codes });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    const now = Date.now();
+    const codes = (data || []).map((c) => {
+      const max = Number(c.max_uses) || 0;
+      const used = Number(c.used_count) || 0;
+      const expired = !!c.valid_until && new Date(c.valid_until).getTime() < now;
+      return {
+        ...c,
+        redemption_count: used,
+        remaining: max ? Math.max(max - used, 0) : null,
+        usage_percentage: max ? ((used / max) * 100).toFixed(1) : '0',
+        status: !c.is_active ? 'disattivo' : expired ? 'scaduto' : max && used >= max ? 'esaurito' : 'attivo',
+      };
+    });
+    res.json({
+      codes,
+      totals: { active: codes.filter((c) => c.status === 'attivo').length, uses: codes.reduce((a, c) => a + (Number(c.used_count) || 0), 0) },
+    });
+  } catch (err) { partnerFail(res, err); }
 });
 
-// GET /partner/analytics — Get partner analytics (prizes won, codes redeemed)
-app.get('/partner/analytics', requirePartner, async (req, res) => {
+// GET /partner/overview — numeri della propria azienda: visite, giocate, premi vinti e riscattati
+app.get('/partner/overview', requirePartner, async (req, res) => {
   try {
-    // Get partner's company_id
-    const { data: userData, error: userErr } = await supabase
-      .from('users')
-      .select('company_id')
-      .eq('id', req.user.id)
-      .single();
-    
-    if (userErr) throw userErr;
-    
-    // Get prizes won from this company
-    const { data: prizes, error: prizesErr } = await supabase
-      .from('user_premi')
-      .select('id, won_at, used')
-      .eq('company_id', userData.company_id);
-    
-    if (prizesErr) throw prizesErr;
-    
-    // Get codes redeemed
-    const { data: redeemed, error: redeemedErr } = await supabase
-      .from('redeemed_codes')
-      .select('*, discount_codes(code, discount_value)')
-      .eq('discount_codes.company_id', userData.company_id);
-    
-    if (redeemedErr) throw redeemedErr;
-    
+    const companyId = await partnerCompanyId(req);
+    const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
+    const since14 = new Date(Date.now() - 14 * 86400000);
+    since14.setUTCHours(0, 0, 0, 0);
+
+    const [evs, wins, prizes] = await Promise.all([
+      supabase.from('events').select('type, created_at').eq('company_id', companyId).in('type', ['company_view', 'play_click']).gte('created_at', since30).limit(50000),
+      supabase.from('user_premi').select('id, user_id, prize_id, won_at, expires_at, used').eq('company_id', companyId).limit(50000),
+      supabase.from('prizes').select('id, name, tier, quantity, won_count, is_active').eq('company_id', companyId),
+    ]);
+    if (evs.error) throw evs.error;
+    if (wins.error) throw wins.error;
+    if (prizes.error) throw prizes.error;
+
+    const now = Date.now();
+    const w = wins.data || [];
+    const views = (evs.data || []).filter((e) => e.type === 'company_view');
+    const plays = (evs.data || []).filter((e) => e.type === 'play_click');
+    const w30 = w.filter((x) => x.won_at >= since30);
+    const redeemed = w.filter((x) => x.used).length;
+    const expired = w.filter((x) => !x.used && new Date(x.expires_at).getTime() < now).length;
+
+    const days = Array.from({ length: 14 }, (_, i) => new Date(since14.getTime() + i * 86400000).toISOString().slice(0, 10));
+    const bucket = (rows, key) => { const m = Object.fromEntries(days.map((d) => [d, 0])); for (const r of rows) { const d = String(r[key]).slice(0, 10); if (d in m) m[d] += 1; } return m; };
+    const vs = bucket(views, 'created_at'); const ws = bucket(w, 'won_at');
+
+    const perPrize = new Map();
+    for (const x of w) perPrize.set(x.prize_id, (perPrize.get(x.prize_id) || 0) + 1);
+    const top = (prizes.data || [])
+      .map((p) => ({ id: p.id, name: p.name, tier: p.tier, won: perPrize.get(p.id) || 0, quantity: p.quantity, left: p.quantity == null ? null : Math.max(p.quantity - (p.won_count || 0), 0), active: p.is_active }))
+      .sort((a, b) => b.won - a.won);
+
     res.json({
-      analytics: {
-        total_prizes_won: prizes?.length || 0,
-        prizes_redeemed: prizes?.filter(p => p.used)?.length || 0,
-        total_codes_redeemed: redeemed?.length || 0,
-        last_30_days: {
-          prizes_won: prizes?.filter(p => new Date(p.won_at) > new Date(Date.now() - 30*86400000))?.length || 0,
-          codes_redeemed: redeemed?.filter(r => new Date(r.redemption_date) > new Date(Date.now() - 30*86400000))?.length || 0,
-        }
-      }
+      kpi: {
+        views_30d: views.length,
+        plays_30d: plays.length,
+        wins_30d: w30.length,
+        wins_total: w.length,
+        unique_winners: new Set(w.map((x) => x.user_id)).size,
+        redeemed,
+        pending: w.length - redeemed - expired,
+        expired,
+        redemption_rate: w.length ? Math.round((redeemed / w.length) * 100) : 0,
+        play_rate: views.length ? Math.round((plays.length / views.length) * 100) : 0,
+      },
+      series: days.map((d) => ({ date: d, views: vs[d], wins: ws[d] })),
+      top_prizes: top,
     });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  } catch (err) { partnerFail(res, err); }
+});
+
+// GET /partner/winners — chi ha giocato e vinto un premio di questa azienda.
+// I contatti (email e telefono) escono solo per chi ha accettato di essere ricontattato dalle aziende.
+const ageFrom = (iso) => {
+  if (!iso) return null;
+  const b = new Date(iso);
+  if (Number.isNaN(b.getTime())) return null;
+  const n = new Date();
+  let a = n.getFullYear() - b.getFullYear();
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a -= 1;
+  return a >= 0 && a < 120 ? a : null;
+};
+app.get('/partner/winners', requirePartner, async (req, res) => {
+  try {
+    const companyId = await partnerCompanyId(req);
+    const sel = (cols) => supabase.from('user_premi').select(cols).eq('company_id', companyId).order('won_at', { ascending: false }).limit(1000);
+    const U = 'users(nome, cognome, email, phone, city, birth_date, partner_contact_consent, marketing_consent)';
+    let r = await sel(`id, code, won_at, expires_at, used, redeemed_at, prizes(name, tier), ${U}`);
+    if (r.error && isMissingColumn(r.error)) r = await sel('id, code, won_at, expires_at, used, prizes(name, tier), users(nome, cognome, email, phone, marketing_consent)');
+    if (r.error) throw r.error;
+    const now = Date.now();
+    const winners = (r.data || []).map((x) => {
+      const u = x.users || {};
+      const consent = u.partner_contact_consent === true || u.marketing_consent === true;
+      return {
+        id: x.id,
+        code: x.code,
+        won_at: x.won_at,
+        expires_at: x.expires_at,
+        redeemed_at: x.redeemed_at ?? null,
+        status: x.used ? 'riscattato' : new Date(x.expires_at).getTime() < now ? 'scaduto' : 'da riscattare',
+        prize: x.prizes?.name ?? '—',
+        tier: x.prizes?.tier ?? null,
+        nome: u.nome ?? null,
+        cognome: consent ? u.cognome ?? null : (u.cognome ? `${String(u.cognome).charAt(0)}.` : null),
+        age: ageFrom(u.birth_date),
+        city: u.city ?? null,
+        contactable: consent,
+        email: consent ? u.email ?? null : null,
+        phone: consent ? u.phone ?? null : null,
+      };
+    });
+    res.json({
+      winners,
+      totals: { all: winners.length, contactable: winners.filter((x) => x.contactable).length, to_redeem: winners.filter((x) => x.status === 'da riscattare').length, redeemed: winners.filter((x) => x.status === 'riscattato').length },
+    });
+  } catch (err) { partnerFail(res, err); }
+});
+
+// POST /partner/redeem — il partner convalida il codice mostrato dal cliente (in negozio o online)
+app.post('/partner/redeem', requirePartner, async (req, res) => {
+  try {
+    const companyId = await partnerCompanyId(req);
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    if (!code) return res.status(400).json({ error: 'Inserisci il codice del premio' });
+    const { data: win, error } = await supabase.from('user_premi').select('id, used, expires_at, prizes(name), users(nome, cognome)').eq('company_id', companyId).eq('code', code).maybeSingle();
+    if (error) throw error;
+    if (!win) return res.status(404).json({ error: 'Codice non trovato per la tua azienda' });
+    if (win.used) return res.status(409).json({ error: 'Questo premio è già stato riscattato' });
+    if (new Date(win.expires_at).getTime() < Date.now()) return res.status(400).json({ error: 'Questo premio è scaduto' });
+    let up = await supabase.from('user_premi').update({ used: true, redeemed_at: new Date().toISOString() }).eq('id', win.id);
+    if (up.error && isMissingColumn(up.error)) up = await supabase.from('user_premi').update({ used: true }).eq('id', win.id);
+    if (up.error) throw up.error;
+    res.json({ ok: true, prize: win.prizes?.name ?? null, player: [win.users?.nome, win.users?.cognome].filter(Boolean).join(' ') || null });
+  } catch (err) { partnerFail(res, err); }
 });
 
 // ========== DISCOUNT CODE VALIDATION (PUBLIC/ECOMMERCE) ==========

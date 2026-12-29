@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Gift, LogOut, Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
+import { Building2, Gift, LogOut, Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
 import {
   api,
   ApiError,
@@ -25,6 +25,8 @@ import MyPrizes from './_components/MyPrizes';
 import Modal, { CopyButton, ease } from './_components/Modal';
 import AdminPanel from './_components/admin/AdminPanel';
 import RoleHub from './_components/admin/RoleHub';
+import PartnerPortal from './_components/partner/PartnerPortal';
+import { mediaSrc, type PartnerCompany } from './_components/partner/ProfileEditor';
 
 type SpinStatus = { can_spin: boolean; next_spin_at: string | null; bonus_spins?: number };
 
@@ -45,6 +47,8 @@ export default function AppPage() {
   const [leaderboardKey, setLeaderboardKey] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<'player' | 'admin'>('player');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [partnerCompany, setPartnerCompany] = useState<PartnerCompany | null>(null);
 
   const logout = useCallback(() => {
     clearSession();
@@ -184,6 +188,11 @@ export default function AppPage() {
               </button>
             )}
 
+            {isPartner && (
+              <button onClick={() => setProfileOpen(true)} className="hidden sm:inline-flex items-center gap-2 rounded-full border border-gold/40 text-gold px-4 py-2 text-sm font-bold hover:bg-gold/10 transition">
+                <Building2 size={16} aria-hidden /> Profilo azienda
+              </button>
+            )}
             <div ref={menuRef} className="relative">
               <button
                 onClick={() => setMenuOpen((v) => !v)}
@@ -192,8 +201,13 @@ export default function AppPage() {
                 aria-label="Menu account"
                 className="relative flex items-center gap-2 rounded-full pl-1.5 pr-4 py-1.5 bg-white/5 border border-white/10 hover:bg-white/10 transition"
               >
-                <span className="w-8 h-8 rounded-full bg-gold text-navy-dark flex items-center justify-center text-sm font-bold">{user.nome.charAt(0).toUpperCase()}</span>
-                <span className="hidden sm:inline font-bold text-sm">{user.nome}</span>
+                {isPartner && partnerCompany?.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaSrc(partnerCompany.logo_url)} alt="" className="w-8 h-8 rounded-full bg-white object-contain" />
+                ) : (
+                  <span className="w-8 h-8 rounded-full bg-gold text-navy-dark flex items-center justify-center text-sm font-bold">{(isPartner && partnerCompany?.name ? partnerCompany.name : user.nome).charAt(0).toUpperCase()}</span>
+                )}
+                <span className="hidden sm:inline font-bold text-sm">{isPartner && partnerCompany?.name ? partnerCompany.name : user.nome}</span>
                 {available > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-orange text-[11px] font-bold flex items-center justify-center" aria-label={`${available} premi disponibili`}>{available}</span>
                 )}
@@ -221,7 +235,12 @@ export default function AppPage() {
                         <RotateCcw size={16} /> 🧪 Reset Spin Timer
                       </button>
                     )}
-{isStaff && (
+{isPartner && (
+                      <button role="menuitem" autoFocus onClick={() => { setMenuOpen(false); setProfileOpen(true); }} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-white/10 transition">
+                        <Building2 size={18} className="text-gold" /> Profilo azienda
+                      </button>
+                    )}
+                    {isStaff && (
                       <button role="menuitem" onClick={() => { setMenuOpen(false); setViewMode('admin'); }} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-white/10 transition">
                         <Settings size={18} className="text-orange" /> {isAdmin ? 'Pannello Admin' : 'Pannello Commerciale'}
                       </button>
@@ -245,6 +264,13 @@ export default function AppPage() {
       <main className="max-w-7xl mx-auto px-4 md:px-7 py-8 md:py-12">
         {viewMode === 'admin' ? (
           <AdminPanel role={isAdmin ? 'admin' : 'commerciale'} onBack={() => setViewMode('player')} />
+        ) : isPartner ? (
+          <PartnerPortal
+            profileOpen={profileOpen}
+            setProfileOpen={setProfileOpen}
+            onCompany={setPartnerCompany}
+            wheelSlot={companies === null ? <div className="w-full max-w-[500px] aspect-square rounded-full bg-white/5 animate-pulse" aria-label="Caricamento" /> : <CrazyWheel ref={wheel} companies={companies} onSpinClick={undefined} canSpin={false} />}
+          />
         ) : (
           <>
         <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-8 lg:gap-10 items-start mb-12">

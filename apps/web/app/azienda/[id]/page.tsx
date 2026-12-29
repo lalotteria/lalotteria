@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, AtSign, ExternalLink, Gift, Globe, MapPin } from 'lucide-react';
+import { ArrowLeft, AtSign, Clock, ExternalLink, Gift, Globe, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { api, ApiError, companyColor, getToken, type CategoryRef, type Company } from '../../../lib/api';
 import { track } from '../../../lib/catalog';
 import PageShell from '../../_catalog/PageShell';
@@ -12,6 +12,7 @@ import { CompanyLogo } from '../../_catalog/CompanyCard';
 type FullCompany = Company & { category: CategoryRef | null; subcategory: CategoryRef | null };
 
 const igUrl = (v: string) => (v.startsWith('http') ? v : `https://instagram.com/${v.replace(/^@/, '')}`);
+const socialUrl = (v: string, base: string) => (v.startsWith('http') ? v : `${base}${v.replace(/^@/, '')}`);
 const webUrl = (v: string) => (v.startsWith('http') ? v : `https://${v}`);
 
 export default function CompanyPage() {
@@ -92,7 +93,7 @@ export default function CompanyPage() {
 
             <section className="glass rounded-3xl p-6 md:p-8">
               <h2 className="font-baloo font-bold text-2xl mb-4 flex items-center gap-2"><Gift className="text-orange" size={22} aria-hidden /> I premi di {company.name}</h2>
-              <p className="text-sm text-muted mb-4">Li puoi vincere girando la ruota{wheelName ? ` ${wheelName}` : ''}. Il premio dipende da fortuna e scorte: non tutte le giocate vincono.</p>
+              <p className="text-sm text-muted mb-4">Li puoi vincere girando la ruota{wheelName ? ` ${wheelName}` : ''}. Ogni giro vince un premio: quale dipende dalla fortuna e dalle scorte disponibili.</p>
               {canPlay ? (
                 <ul className="grid sm:grid-cols-2 gap-3">
                   {company.prizes.map((p) => (
@@ -104,13 +105,33 @@ export default function CompanyPage() {
               )}
             </section>
 
-            {(company.website || company.instagram) && (
+            {(company.address || company.phone || company.opening_hours) && (
+              <section className="glass rounded-3xl p-6 md:p-8">
+                <h2 className="font-baloo font-bold text-2xl mb-4">Dove trovarci</h2>
+                <ul className="space-y-3 text-sm">
+                  {(company.address || company.city) && (
+                    <li className="flex items-start gap-3"><MapPin size={18} className="text-gold mt-0.5 shrink-0" aria-hidden /><span>{[company.address, [company.postal_code, company.city].filter(Boolean).join(' '), company.province && `(${company.province})`].filter(Boolean).join(', ')}</span></li>
+                  )}
+                  {company.phone && <li className="flex items-start gap-3"><Phone size={18} className="text-gold mt-0.5 shrink-0" aria-hidden /><a href={`tel:${company.phone.replace(/\s/g, '')}`} className="hover:text-gold transition">{company.phone}</a></li>}
+                  {company.whatsapp && <li className="flex items-start gap-3"><MessageCircle size={18} className="text-gold mt-0.5 shrink-0" aria-hidden /><a href={`https://wa.me/${company.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" className="hover:text-gold transition">WhatsApp {company.whatsapp}</a></li>}
+                  {company.opening_hours && <li className="flex items-start gap-3"><Clock size={18} className="text-gold mt-0.5 shrink-0" aria-hidden /><span className="whitespace-pre-line text-muted">{company.opening_hours}</span></li>}
+                </ul>
+              </section>
+            )}
+
+            {(company.website || company.instagram || company.facebook || company.tiktok) && (
               <section className="flex flex-wrap gap-3">
                 {company.website && (
                   <a href={webUrl(company.website)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full glass px-5 py-3 font-semibold hover:border-gold/50 transition"><Globe size={18} aria-hidden /> Sito web <ExternalLink size={14} className="text-muted" aria-hidden /></a>
                 )}
                 {company.instagram && (
                   <a href={igUrl(company.instagram)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full glass px-5 py-3 font-semibold hover:border-gold/50 transition"><AtSign size={18} aria-hidden /> Instagram <ExternalLink size={14} className="text-muted" aria-hidden /></a>
+                )}
+                {company.facebook && (
+                  <a href={socialUrl(company.facebook, 'https://facebook.com/')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full glass px-5 py-3 font-semibold hover:border-gold/50 transition">Facebook <ExternalLink size={14} className="text-muted" aria-hidden /></a>
+                )}
+                {company.tiktok && (
+                  <a href={socialUrl(company.tiktok, 'https://tiktok.com/@')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full glass px-5 py-3 font-semibold hover:border-gold/50 transition">TikTok <ExternalLink size={14} className="text-muted" aria-hidden /></a>
                 )}
               </section>
             )}

@@ -205,6 +205,9 @@ export default function Home() {
     const cognome = ((formData.get('cognome') as string) || '').trim();
     const phone = ((formData.get('phone') as string) || '').trim();
     const marketing = formData.get('marketing') === 'on';
+    const partnerContact = formData.get('partner_contact') === 'on';
+    const city = ((formData.get('city') as string) || '').trim();
+    const birthDate = ((formData.get('birth_date') as string) || '').trim();
     let ref = '';
     try { ref = localStorage.getItem('ref') || ''; } catch { /* ignora */ }
     const email = formData.get('email') as string;
@@ -217,7 +220,7 @@ export default function Home() {
       const response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, ...(authMode === 'register' && { nome, ...(cognome && { cognome }), ...(phone && { phone }), marketing_consent: marketing, ...(ref && { ref }) }) }),
+        body: JSON.stringify({ email, password, ...(authMode === 'register' && { nome, ...(cognome && { cognome }), ...(phone && { phone }), ...(city && { city }), ...(birthDate && { birth_date: birthDate }), marketing_consent: marketing, partner_contact_consent: partnerContact, ...(ref && { ref }) }) }),
       });
 
       const data = await response.json();
@@ -680,7 +683,13 @@ header { animation: slideDown 0.6s ease-out forwards; }
                 )}
                 <input type="email" name="email" placeholder="Email" autoComplete="email" required autoFocus={authMode === 'login'} className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
                 {authMode === 'register' && (
-                  <input type="tel" name="phone" placeholder="Telefono (facoltativo)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                  <>
+                    <input type="tel" name="phone" placeholder="Telefono (serve alle aziende per contattarti se vinci)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input type="text" name="city" placeholder="Città" autoComplete="address-level2" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                      <input type="date" name="birth_date" aria-label="Data di nascita" max={new Date(Date.now() - 18 * 365.25 * 86400000).toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white outline-none focus:border-gold transition [color-scheme:dark]" />
+                    </div>
+                  </>
                 )}
                 <div className="relative">
                   <input type={showPassword ? 'text' : 'password'} name="password" placeholder={authMode === 'register' ? 'Password (min. 12: maiuscola, numero, simbolo)' : 'Password'} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={authMode === 'register' ? 12 : 1} required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition pr-12" />
@@ -692,6 +701,12 @@ header { animation: slideDown 0.6s ease-out forwards; }
                   <label className="flex items-start gap-3 text-xs text-muted cursor-pointer">
                     <input type="checkbox" name="marketing" className="mt-0.5 accent-orange" />
                     <span>Voglio ricevere offerte e novità dalle aziende partner (facoltativo).</span>
+                  </label>
+                )}
+                {authMode === 'register' && (
+                  <label className="flex items-start gap-3 text-xs text-muted cursor-pointer">
+                    <input type="checkbox" name="partner_contact" className="mt-0.5 accent-orange" />
+                    <span>Se vinco un premio, acconsento che l&apos;azienda che lo offre possa contattarmi (email o telefono) per consegnarlo o propormi altre promozioni. Posso revocare il consenso in qualsiasi momento.</span>
                   </label>
                 )}
                 <AnimatePresence>

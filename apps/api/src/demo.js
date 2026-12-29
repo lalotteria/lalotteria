@@ -7,8 +7,8 @@ export const DEMO_DOMAIN = 'demo.lalotteria.test';
 export const DEMO_PROFILES = {
   admin: { email: `demo.admin@${DEMO_DOMAIN}`, nome: 'Demo', cognome: 'Admin', role: 'admin' },
   commerciale: { email: `demo.commerciale@${DEMO_DOMAIN}`, nome: 'Marco', cognome: 'Commerciale', role: 'commerciale' },
-  partner: { email: `demo.partner@${DEMO_DOMAIN}`, nome: 'Gennaro', cognome: 'Esposito', role: 'partner' },
-  utente: { email: `demo.utente@${DEMO_DOMAIN}`, nome: 'Giulia', cognome: 'Marino', role: 'user' },
+  partner: { email: `demo.partner@${DEMO_DOMAIN}`, nome: 'Cinquantasei', cognome: '56', role: 'partner' },
+  utente: { email: `demo.utente@${DEMO_DOMAIN}`, nome: 'Alessandro', cognome: 'Cairo', role: 'user' },
 };
 
 // ---------- DATI DI ESEMPIO ----------
@@ -60,7 +60,7 @@ const SPEC = {
   'benessere/parrucchieri': ['Salon Chiara', 'Hair Studio Max', 'Taglio & Stile', 'La Chioma', 'Barber Shop 1960'],
   'benessere/centri-estetici': ['Estetica Aurora', 'Beauty Lounge', 'Nail & Co.', 'Pelle Perfetta', 'Centro Armonia'],
   'benessere/spa': ['Spa Terme Adriatiche', 'Relax Hub', 'Zen Massage', 'Oasi del Benessere'],
-  'shopping/abbigliamento': ['Moda Urbana', 'Boutique Elena', 'Jeans & Co.', 'Uomo Style', 'Kids Fashion', 'Vintage Corner'],
+  'shopping/abbigliamento': ['Cinquantasei 56', 'Moda Urbana', 'Boutique Elena', 'Jeans & Co.', 'Uomo Style', 'Kids Fashion', 'Vintage Corner'],
   'shopping/calzature': ['Scarpe & Passione', 'Sneakers Lab', 'Passo Elegante', 'Calzature Marino'],
   'shopping/elettronica': ['TechPoint Store', 'Smart Phone House', 'Digital Planet', 'Gaming Zone', 'PC Service'],
   'shopping/altro': ['Casa & Regali', 'Libreria Il Faro'],
@@ -68,6 +68,7 @@ const SPEC = {
   'auto/officine': ['Officina Rossi', 'Auto Service Centro', 'Gomme e Motori'],
 };
 const OVERRIDE = {
+  'Cinquantasei 56': ['attiva', 'Premium', 450, { note: 'Azienda reale (negozio di abbigliamento donna, Codogno): è l\'account partner della demo.' }],
   'Fit Club Adriatico': ['attiva', 'Premium', 450, { end: 9, note: 'Rinnovo da proporre: ha chiesto più visibilità nel weekend.' }],
   'Studio Yoga Luna': ['trattativa', null, null, { followup: -1, note: 'Preventivo inviato, aspetta risposta dalla titolare.' }],
   'Basket Arena Club': ['pausa', 'Base', 150, { note: 'In pausa fino a settembre (stagione chiusa).' }],
@@ -89,14 +90,37 @@ const COMPANIES = Object.entries(SPEC).flatMap(([path, names]) => names.map((nam
   return o ? [name, path, CITIES[(i * 3 + path.length) % CITIES.length], COLORS[(i + path.length) % COLORS.length], ...o] : [name, path, CITIES[(i * 3 + path.length) % CITIES.length], COLORS[(i + path.length) % COLORS.length], 'attiva', pkg, fee, {}];
 }));
 
+// Azienda reale usata come profilo partner della demo: i campi riempiti sono quelli forniti dal titolare
+const REAL = {
+  'Cinquantasei 56': {
+    city: 'Codogno', color: '#8f8a8d',
+    description: 'Negozio di abbigliamento donna a Codogno, in Via Roma 56.',
+    partner_tagline: 'Abbigliamento donna · Via Roma 56, Codogno',
+    instagram: '56viaroma', address: 'Via Roma 56', postal_code: '26845', province: 'LO',
+    logo_url: '/demo/56-logo.png', cover_url: '/demo/56-cover.jpg',
+  },
+};
+const LOMBARDIA = ['Codogno', 'Lodi', 'Casalpusterlengo', 'Piacenza', 'Milano', 'Pavia', 'Cremona', 'Sant\'Angelo Lodigiano', 'Crema', 'Fiorenzuola d\'Arda'];
+
 const VETRINA = ['Pizzeria Da Gennaro', 'Fit Club Adriatico', 'Caffè del Corso', 'Trattoria Il Ponte'];
 const NOMI = ['Luca', 'Sara', 'Matteo', 'Chiara', 'Andrea', 'Martina', 'Davide', 'Elisa', 'Fabio', 'Valentina', 'Simone', 'Federica', 'Alessio', 'Noemi', 'Marco', 'Giorgia', 'Stefano', 'Francesca', 'Riccardo', 'Alice'];
 const COGNOMI = ['Rossi', 'Bianchi', 'Ferrari', 'Romano', 'Colombo', 'Ricci', 'Greco', 'Conti', 'De Luca', 'Mancini', 'Costa', 'Giordano', 'Rizzo', 'Lombardi'];
 const FILLERS = Array.from({ length: 36 }, (_, i) => [NOMI[i % NOMI.length], COGNOMI[(i * 5 + 3) % COGNOMI.length]]);
+const fakePhone = () => `+39 3${rnd(20, 99)} ${rnd(1000000, 9999999)}`;
+const fakeBirth = () => `${rnd(1964, 2005)}-${String(rnd(1, 12)).padStart(2, '0')}-${String(rnd(1, 28)).padStart(2, '0')}`;
 
 // ---------- utilità ----------
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 const isoDaysAgo = (d, hour = 12) => { const t = new Date(Date.now() - d * 86400000); t.setUTCHours(hour, Math.floor(Math.random() * 60), 0, 0); return t.toISOString(); };
+// inserisce scartando le colonne opzionali che il database non ha ancora (migrazione 013 non eseguita)
+const OPTIONAL_COLS = ['city', 'birth_date', 'partner_contact_consent', 'consent_at', 'redeemed_at', 'phone'];
+const insertLoose = async (supabase, table, rows) => {
+  let res = await supabase.from(table).insert(rows).select();
+  if (res.error && /column|schema cache/i.test(res.error.message || '')) {
+    res = await supabase.from(table).insert(rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !OPTIONAL_COLS.includes(k) || k === 'phone' && table === 'users')))).select();
+  }
+  return res;
+};
 const must = (res, label) => { if (res.error) throw new Error(`${label}: ${res.error.message}`); return res.data; };
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 const slugify = (str) => String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -174,6 +198,15 @@ export async function seedDemo(supabase) {
   });
   const companies = must(await supabase.from('companies').insert(rows).select(), 'aziende demo');
   const byName = Object.fromEntries(companies.map((c) => [c.name, c]));
+  for (const [name, fields] of Object.entries(REAL)) {
+    const c = byName[name];
+    if (!c) continue;
+    // contatti finti dell'esempio: l'azienda reale non li ha, li inserisce lei dal proprio profilo
+    await supabase.from('companies').update({ contact_name: null, contact_email: null, contact_phone: null }).eq('id', c.id);
+    let up = await supabase.from('companies').update(fields).eq('id', c.id);
+    if (up.error) { const { address, postal_code, province, ...base } = fields; up = await supabase.from('companies').update(base).eq('id', c.id); }
+    Object.assign(c, fields);
+  }
 
   // 3. premi
   const prizeRows = [];
@@ -198,24 +231,29 @@ export async function seedDemo(supabase) {
   const drawRow = must(await supabase.from('draws').insert({ name: 'Estrazione di Natale', prize_name: 'Weekend per due in Costiera Amalfitana', description: 'Più biglietti hai, più possibilità hai di vincere.', draw_at: new Date(Date.now() + 14 * 86400000).toISOString(), status: 'open', is_demo: true }).select().single(), 'estrazione demo');
   const ticket = must(await supabase.from('prizes').insert({ company_id: platform.id, name: 'Biglietto: Estrazione di Natale', label: 'Biglietto: Estrazione di Natale', tier: 3, quantity: 200, weight: 1, is_active: true, won_count: 0, available_until: day(14), draw_id: drawRow.id }).select().single(), 'biglietto demo');
 
-  // 6. codici sconto del partner demo
-  const partnerCompany = byName['Pizzeria Da Gennaro'];
-  await supabase.from('discount_codes').insert([
-    { company_id: partnerCompany.id, code: 'DEMO-PIZZA10', validation_method: 'manual', discount_type: 'percentage', discount_value: 10, max_uses: 100, used_count: 12, is_active: true },
-    { company_id: partnerCompany.id, code: 'DEMO-DOLCE', validation_method: 'manual', discount_type: 'fixed_amount', discount_value: 5, max_uses: 50, used_count: 3, is_active: true },
-  ]);
+  // 6. codici sconto dell'azienda partner della demo (Cinquantasei 56)
+  const partnerCompany = byName['Cinquantasei 56'];
+  must(await supabase.from('discount_codes').insert([
+    { company_id: partnerCompany.id, code: 'CINQUANTASEI10', validation_method: 'manual', discount_type: 'percentage', discount_value: 10, max_uses: 100, used_count: 14, is_active: true, valid_until: day(60) },
+    { company_id: partnerCompany.id, code: 'VIAROMA20', validation_method: 'manual', discount_type: 'percentage', discount_value: 20, max_uses: 30, used_count: 6, is_active: true, valid_until: day(30) },
+    { company_id: partnerCompany.id, code: 'OMAGGIO56', validation_method: 'manual', discount_type: 'fixed_amount', discount_value: 5, max_uses: 50, used_count: 3, is_active: true, valid_until: day(90) },
+    { company_id: partnerCompany.id, code: 'SALDI-IN-NEGOZIO', validation_method: 'manual', discount_type: 'percentage', discount_value: 15, max_uses: 20, used_count: 20, is_active: true, valid_until: day(-5) },
+  ]), 'codici sconto demo');
 
   // 7. utenti: i 4 profili + utenti che giocano
   const profileRows = Object.entries(DEMO_PROFILES).map(([key, p]) => ({
     email: p.email, nome: p.nome, cognome: p.cognome, role: p.role, password_hash: hash, is_demo: true, is_active: true,
     referral_code: refCode(), bonus_spins: key === 'utente' ? 1 : 0, marketing_consent: key === 'utente',
     company_id: key === 'partner' ? partnerCompany.id : null,
+    partner_contact_consent: key === 'utente', consent_at: key === 'utente' ? new Date().toISOString() : null,
   }));
   const fillerRows = FILLERS.map(([nome, cognome], i) => ({
     email: `demo.giocatore${i + 1}@${DEMO_DOMAIN}`, nome, cognome, role: 'user', password_hash: hash, is_demo: true, is_active: true,
     referral_code: refCode(), bonus_spins: 0, marketing_consent: i % 3 === 0,
+    phone: fakePhone(), city: LOMBARDIA[(i * 7 + 2) % LOMBARDIA.length], birth_date: fakeBirth(),
+    partner_contact_consent: i % 5 !== 3, consent_at: i % 5 !== 3 ? isoDaysAgo(rnd(10, 60)) : null,
   }));
-  const users = must(await supabase.from('users').insert([...profileRows, ...fillerRows]).select(), 'utenti demo');
+  const users = must(await insertLoose(supabase, 'users', [...profileRows, ...fillerRows]), 'utenti demo');
   const utente = users.find((u) => u.email === DEMO_PROFILES.utente.email);
   const players = users.filter((u) => u.role === 'user');
 
@@ -230,7 +268,17 @@ export async function seedDemo(supabase) {
     }
     if (i % 3 === 0 || u.id === utente.id) wins.push({ user_id: u.id, prize_id: ticket.id, company_id: platform.id, code: code(), won_at: isoDaysAgo(rnd(0, 4), rnd(9, 21)), expires_at: new Date(Date.now() + 14 * 86400000).toISOString(), used: false });
   });
-  for (const part of chunk(wins, 100)) must(await supabase.from('user_premi').insert(part), 'vincite demo');
+  // vincite di Cinquantasei 56: la lista "chi ha vinto" del portale partner dev'essere popolata e credibile
+  const ownPrizes = prizes.filter((p) => p.company_id === partnerCompany.id && p.tier <= 3);
+  players.filter((u) => u.id !== utente.id).slice(0, 30).forEach((u, i) => {
+    for (let k = 0; k < (i % 4 === 0 ? 2 : 1); k++) {
+      const p = ownPrizes[rnd(0, ownPrizes.length - 1)];
+      const used = rnd(0, 100) < 38;
+      const when = isoDaysAgo(rnd(0, 13), rnd(9, 21));
+      wins.push({ user_id: u.id, prize_id: p.id, company_id: partnerCompany.id, code: code(), won_at: when, expires_at: new Date(Date.now() + 25 * 86400000).toISOString(), used, redeemed_at: used ? new Date(Date.parse(when) + rnd(1, 5) * 86400000 > Date.now() ? Date.now() : Date.parse(when) + rnd(1, 5) * 86400000).toISOString() : null });
+    }
+  });
+  for (const part of chunk(wins, 100)) must(await insertLoose(supabase, 'user_premi', part), 'vincite demo');
   const perPrize = {};
   for (const w of wins) perPrize[w.prize_id] = (perPrize[w.prize_id] || 0) + 1;
   for (const [pid, n] of Object.entries(perPrize)) await supabase.from('prizes').update({ won_count: n }).eq('id', pid);
@@ -249,6 +297,10 @@ export async function seedDemo(supabase) {
       for (let i = 0; i < rnd(0, 2); i++) events.push({ type: 'spin', company_id: c.id, created_at: isoDaysAgo(d, rnd(8, 22)) });
       for (let i = 0; i < rnd(1, 3); i++) events.push({ type: 'spin_lose', company_id: c.id, created_at: isoDaysAgo(d, rnd(8, 22)) });
     }
+  }
+  for (let d = 0; d < 14; d++) {
+    for (let i = 0; i < rnd(10, 26); i++) events.push({ type: 'company_view', company_id: partnerCompany.id, created_at: isoDaysAgo(d, rnd(8, 22)) });
+    for (let i = 0; i < rnd(4, 11); i++) events.push({ type: 'play_click', company_id: partnerCompany.id, created_at: isoDaysAgo(d, rnd(8, 22)) });
   }
   for (const w of wins) events.push({ type: 'spin', user_id: w.user_id, company_id: w.company_id, created_at: w.won_at });
   for (const u of players) for (let i = 0; i < (u.id === utente.id ? 3 : rnd(1, 4)); i++) events.push({ type: 'spin_lose', user_id: u.id, company_id: companies[rnd(0, companies.length - 1)].id, created_at: isoDaysAgo(rnd(0, 6), rnd(8, 22)) });
