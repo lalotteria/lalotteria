@@ -17,13 +17,12 @@ export default function WheelStatus({ onError }: { onError: (e: string | null) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!data) return <div className="py-16 flex justify-center text-gold"><Loader2 className="animate-spin" size={32} aria-label="Caricamento" /></div>;
-  const capSum = data.tiers.reduce((s, t) => s + t.cap, 0);
 
   return (
     <div className="space-y-8">
       <section>
         <h2 className="font-baloo font-bold text-2xl mb-1">Fasce</h2>
-        <p className="text-sm text-muted mb-4">Probabilità massima di ogni fascia, premi disponibili ora e scorte. Il sistema abbassa la probabilità quando le scorte non bastano per il resto del periodo. Probabilità massima di non vincere: {Math.round((1 - capSum) * 100)}% o più.</p>
+        <p className="text-sm text-muted mb-4">Probabilità massima di ogni fascia, premi disponibili ora e scorte. Il sistema abbassa la probabilità quando le scorte non bastano per il resto del periodo. </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {data.tiers.map((t) => (
             <div key={t.tier} className="glass rounded-2xl p-4">

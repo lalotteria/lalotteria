@@ -3,7 +3,8 @@
 import crypto from 'node:crypto';
 
 export const DEFAULT_SETTINGS = {
-  tier_caps: { 1: 0.3, 2: 0.1, 3: 0.04, 4: 0.01 },
+  // quota di vincite per fascia (somma 100%). La fascia 1 prende il resto quando la scorta delle altre non basta
+  tier_caps: { 1: 0.55, 2: 0.3, 3: 0.12, 4: 0.03 },
   min_companies: 1,
   max_companies: 7,
   min_prizes: 1,
@@ -201,6 +202,8 @@ export function createWheel(supabase) {
       }
       probs[tier] = budget === Infinity ? cap : Math.min(cap, Math.max(budget, 0) / expectedRemaining);
     }
+    // la fascia 1 (premi piccoli) assorbe tutto il resto: ogni giro vince sempre
+    probs[1] = Math.max(0, 1 - probs[2] - probs[3] - probs[4]);
     return { probs, forecast, expectedRemaining };
   }
 

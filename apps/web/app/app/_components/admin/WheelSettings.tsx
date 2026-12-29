@@ -38,9 +38,16 @@ export default function WheelSettings({ onError }: { onError: (e: string | null)
   if (!s) return <div className="h-40 rounded-2xl bg-white/5 animate-pulse" />;
 
   const pct = (t: number) => Math.round((s.tier_caps[String(t)] ?? 0) * 1000) / 10;
-  const total = [1, 2, 3, 4].reduce((a, t) => a + pct(t), 0);
-  const setCap = (t: number, v: number) =>
-    setS({ ...s, tier_caps: { ...s.tier_caps, [String(t)]: Math.max(0, Math.min(100, v)) / 100 } });
+  // fasce 2-4 si impostano a mano; la fascia 1 è sempre il resto, così il totale fa 100% e ogni giro vince
+  const others = [2, 3, 4].reduce((a, t) => a + pct(t), 0);
+  const tier1 = Math.round((100 - others) * 10) / 10;
+  const total = Math.round((tier1 + others) * 10) / 10;
+  const setCap = (t: number, v: number) => {
+    const caps = { ...s.tier_caps, [String(t)]: Math.max(0, Math.min(100, v)) / 100 };
+    const rest = [2, 3, 4].reduce((a, k) => a + (caps[String(k)] ?? 0), 0);
+    caps['1'] = Math.round((1 - rest) * 10000) / 10000;
+    setS({ ...s, tier_caps: caps });
+  };
 
   const save = async () => {
     setSaving(true);
@@ -60,8 +67,8 @@ export default function WheelSettings({ onError }: { onError: (e: string | null)
   return (
     <div>
       <p className="text-sm text-muted mb-4">
-        Regole uguali per tutte le ruote. A ogni giro si estrae prima la fascia, poi l&apos;azienda della categoria e infine il premio. Le percentuali sono dei <b>massimi</b>:
-        la probabilità reale si abbassa da sola quando la scorta di quella fascia non basta per i giri attesi, così costi e possibilità restano uguali durante la giornata.
+        Regole uguali per tutte le ruote. <b>Ogni giro vince sempre un premio</b>: a ogni giro si estrae prima la fascia, poi l&apos;azienda della ruota e infine il premio.
+        Le percentuali dicono quante vincite devono andare a ogni fascia. Se la scorta di una fascia alta non basta per i giri attesi, la sua probabilità si abbassa da sola e la differenza va alla fascia 1.
       </p>
       {missing && (
         <p className="mb-4 rounded-xl border border-gold/30 bg-gold/10 p-3 text-sm">
@@ -70,17 +77,22 @@ export default function WheelSettings({ onError }: { onError: (e: string | null)
       )}
 
       <div className="glass rounded-2xl p-5 mb-6">
-        <h3 className="font-baloo font-bold text-lg mb-3">Percentuali massime per fascia</h3>
-        <div className="space-y-2">
+        <h3 className="font-baloo font-bold text-lg mb-3">Percentuale di vincite per fascia</h3>
+        <div className="space-y-3">
           {[1, 2, 3, 4].map((t) => (
             <label key={t} className="flex items-center gap-3 text-sm">
-              <span className="w-72 max-w-[55%]">{TIER_LABELS[t]}</span>
-              <input type="number" min={0} max={100} step={0.5} value={pct(t)} onChange={(e) => setCap(t, Number(e.target.value))} className={`${inputClass} w-24`} />
+              <span className="w-72 max-w-[55%]">{TIER_LABELS[t]}{t === 1 && <span className="block text-xs text-muted">Calcolata da sola: è il resto delle altre fasce</span>}</span>
+              {t === 1 ? (
+                <span className={`${inputClass} w-24 inline-block text-center font-bold ${tier1 < 0 ? 'text-orange' : 'text-gold'}`}>{tier1}</span>
+              ) : (
+                <input type="number" min={0} max={100} step={0.5} value={pct(t)} onChange={(e) => setCap(t, Number(e.target.value))} className={`${inputClass} w-24`} />
+              )}
               <span className="text-muted">%</span>
+              <span className="hidden sm:block flex-1 h-2 rounded-full bg-white/10 overflow-hidden"><span className="block h-full bg-gradient-to-r from-orange to-gold" style={{ width: `${Math.max(0, Math.min(100, t === 1 ? tier1 : pct(t)))}%` }} /></span>
             </label>
           ))}
-          <p className={`text-sm font-semibold pt-1 ${total > 95 ? 'text-orange' : 'text-gold'}`}>
-            Non hai vinto: {Math.round((100 - total) * 10) / 10}% {total > 95 && '(la somma delle fasce non può superare il 95%)'}
+          <p className={`text-sm font-semibold pt-1 ${tier1 < 0 ? 'text-orange' : 'text-gold'}`}>
+            Totale {total}% {tier1 < 0 ? '(le fasce 2, 3 e 4 insieme non possono superare il 100%)' : '· ogni giro vince un premio'}
           </p>
         </div>
       </div>
@@ -111,7 +123,7 @@ export default function WheelSettings({ onError }: { onError: (e: string | null)
       </div>
 
       <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving || total > 95} className="inline-flex items-center gap-2 rounded-full bg-gold text-black font-bold px-5 py-2 text-sm disabled:opacity-60">
+        <button onClick={save} disabled={saving || tier1 < 0} className="inline-flex items-center gap-2 rounded-full bg-gold text-black font-bold px-5 py-2 text-sm disabled:opacity-60">
           {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Salva impostazioni
         </button>
         {saved && <span className="text-sm text-green-400">Salvato</span>}

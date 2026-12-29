@@ -349,9 +349,9 @@ export default function AppPage() {
             <div>
               <h3 className="font-baloo font-bold text-lg mb-4">Legale</h3>
               <ul className="space-y-2 text-sm text-muted">
-                <li><a href="#" className="hover:text-gold transition">Termini e Condizioni</a></li>
-                <li><a href="#" className="hover:text-gold transition">Privacy Policy</a></li>
-                <li><a href="#" className="hover:text-gold transition">Cookie Policy</a></li>
+                <li><Link href="/termini" className="hover:text-gold transition">Termini e Condizioni</Link></li>
+                <li><Link href="/privacy" className="hover:text-gold transition">Privacy Policy</Link></li>
+                <li><Link href="/cookie" className="hover:text-gold transition">Cookie Policy</Link></li>
               </ul>
             </div>
             <div>

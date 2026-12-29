@@ -125,9 +125,6 @@ export default function WheelConfig({ companyId, onError, onSaved }: { companyId
         <label className="block text-xs text-muted">Messaggio di vincita
           <input value={co.win_message} maxLength={300} onChange={(e) => setCo({ ...co, win_message: e.target.value })} placeholder="es. Mostra il codice in cassa" className={`${inputClass} w-full mt-1`} />
         </label>
-        <label className="block text-xs text-muted">Messaggio se l&apos;utente non vince partendo da questa azienda
-          <input value={co.lose_message} maxLength={300} onChange={(e) => setCo({ ...co, lose_message: e.target.value })} placeholder="es. Ritenta domani!" className={`${inputClass} w-full mt-1`} />
-        </label>
       </div>
 
       {prizes.length === 0 ? (

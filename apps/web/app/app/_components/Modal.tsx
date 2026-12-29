@@ -14,12 +14,14 @@ export default function Modal({
   label,
   children,
   className = '',
+  flush = false,
 }: {
   open: boolean;
   onClose: () => void;
   label: string;
   children: React.ReactNode;
   className?: string;
+  flush?: boolean;
 }) {
   const reduce = useReducedMotion();
   const panel = useRef<HTMLDivElement>(null);
@@ -62,10 +64,10 @@ export default function Modal({
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.97 }}
             transition={{ duration: 0.3, ease }}
             onClick={(e) => e.stopPropagation()}
-            className={`glass relative w-full max-h-[90vh] overflow-y-auto rounded-3xl border border-gold/20 p-8 outline-none ${className}`}
+            className={`glass relative w-full max-h-[90vh] overflow-y-auto rounded-3xl border border-gold/20 ${flush ? 'p-0' : 'p-8'} outline-none ${className}`}
             style={{ background: 'rgba(10, 21, 64, 0.92)' }}
           >
-            <button onClick={onClose} aria-label="Chiudi" className="absolute top-5 right-5 p-1 text-muted hover:text-gold transition">
+            <button onClick={onClose} aria-label="Chiudi" className={`absolute top-5 right-5 z-10 p-1.5 transition ${flush ? 'rounded-full bg-black/30 text-white hover:bg-black/50' : 'text-muted hover:text-gold'}`}>
               <X size={22} />
             </button>
             {children}

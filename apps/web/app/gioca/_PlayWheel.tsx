@@ -4,28 +4,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ExternalLink, Loader2, PartyPopper, Frown } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import ShareReferral from '../_catalog/ShareReferral';
-import { api, ApiError, clearSession, formatDate, getToken, type SpinLoss, type SpinResult } from '../../lib/api';
+import { api, ApiError, clearSession, getToken, type SpinLoss, type SpinResult } from '../../lib/api';
 import { playClick, playTada, soundEnabled } from '../../lib/sounds';
 import PageShell from '../_catalog/PageShell';
 import CrazyWheel, { type WheelHandle } from '../app/_components/CrazyWheel';
 import Countdown from '../app/_components/Countdown';
-import Modal, { CopyButton } from '../app/_components/Modal';
+import WinDialog from './_WinDialog';
 
 type SpinStatus = { can_spin: boolean; next_spin_at: string | null; bonus_spins?: number };
-const SEGMENTS = 12;
 const WIN_COLORS = ['#f97316', '#eab308', '#ec4899', '#8b5cf6', '#06b6d4', '#22c55e'];
-const WHEEL_ITEMS = Array.from({ length: SEGMENTS }, (_, i) =>
-  i % 2 === 0
-    ? { id: `win-${i}`, name: 'Premio', color: WIN_COLORS[(i / 2) % WIN_COLORS.length] }
-    : { id: `lose-${i}`, name: 'Riprova', color: '#475569' },
-);
-const pickSegment = (won: boolean) => {
-  const pool = WHEEL_ITEMS.filter((w) => w.id.startsWith(won ? 'win-' : 'lose-'));
-  return pool[Math.floor(Math.random() * pool.length)].id;
+const MIN_SLICES = 8;
+// Gli spicchi sono le aziende della ruota (ripetute fino ad avere una ruota piena): niente spicchi "Riprova", ogni giro vince
+const buildSlices = (companies: { id: string; name: string }[]) => {
+  const base = companies.length ? companies : [{ id: 'x', name: 'Premio' }];
+  const reps = Math.max(1, Math.ceil(MIN_SLICES / base.length));
+  const out: { id: string; name: string; color: string; companyId: string }[] = [];
+  for (let k = 0; k < reps; k++) base.forEach((c) => out.push({ id: `${c.id}#${k}`, companyId: c.id, name: c.name, color: WIN_COLORS[out.length % WIN_COLORS.length] }));
+  return out;
 };
-const webUrl = (v: string) => (v.startsWith('http') ? v : `https://${v}`);
 
 type WheelInfo = {
   category: { id: string; name: string; slug: string } | null;
@@ -84,7 +82,10 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
     try {
       const result = await api<SpinResult | SpinLoss>('/spin', { method: 'POST', body: JSON.stringify(categoryId ? { category_id: categoryId } : { company_id: companyId }) });
       const lost = result.won === false;
-      await wheel.current?.spinTo(pickSegment(!lost));
+      const slices = buildSlices(info.companies);
+      const mine = slices.filter((x) => x.companyId === result.company_id);
+      const pool = mine.length ? mine : slices;
+      await wheel.current?.spinTo(pool[Math.floor(Math.random() * pool.length)].id);
       if (!lost) {
         if (soundEnabled()) playTada();
         const { default: confetti } = await import('canvas-confetti');
@@ -139,7 +140,7 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
   }
 
   const isRestricted = role === 'admin' || role === 'partner';
-  const items = WHEEL_ITEMS;
+  const items = buildSlices(info.companies);
 
   return (
     <PageShell>
@@ -147,7 +148,7 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
         <Link href="/app" className="self-start inline-flex items-center gap-2 text-sm text-muted hover:text-gold transition mb-6"><ArrowLeft size={16} aria-hidden /> Torna alle ruote</Link>
 
         <h1 className="font-baloo font-bold text-4xl md:text-6xl tracking-tight text-center mb-2"><span className="text-gold">{info.category?.name ?? 'generale'}</span></h1>
-        <p className="text-muted text-center mb-2">Un giro al giorno in totale. Il premio può arrivare da una qualsiasi delle aziende di questa ruota.</p>
+        <p className="text-muted text-center mb-2">Un giro al giorno e vinci sempre un premio: può arrivare da una qualsiasi delle aziende di questa ruota.</p>
         {info.companies.length > 0 && (
           <ul className="flex flex-wrap justify-center gap-2 mb-8" aria-label="Aziende in questa ruota">
             {info.companies.map((c) => (
@@ -183,52 +184,7 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
         </div>
       </div>
 
-      <Modal open={winOpen && (win !== null || loss !== null)} onClose={closeWin} label={loss ? 'Nessuna vincita' : 'Hai vinto'} className="max-w-sm text-center">
-        {win && win.draw && (
-          <>
-            <div className="text-5xl mb-3" aria-hidden>🎟️</div>
-            <p className="text-sm uppercase tracking-widest text-muted mb-1">Hai trovato un biglietto!</p>
-            <h2 className="font-baloo font-bold text-3xl text-gold leading-tight mb-2">Estrazione: {win.draw.prize_name}</h2>
-            <p className="text-sm text-muted mb-4">Ora hai <b className="text-white">{win.draw.tickets}</b> {win.draw.tickets === 1 ? 'biglietto' : 'biglietti'}. Più ne trovi, più possibilità hai di vincere.</p>
-            <div className="flex flex-col gap-2">
-              <Link href={`/estrazione/${win.draw.id}`} className="inline-flex items-center justify-center rounded-full bg-orange px-6 py-3 font-bold btn-glow transition">Vedi l&apos;estrazione</Link>
-              <Link href="/aziende" className="rounded-full px-6 py-3 font-bold text-muted hover:text-white transition">Scopri altre aziende</Link>
-            </div>
-            <div className="mt-5 text-left"><ShareReferral refreshKey={shareKey} /></div>
-          </>
-        )}
-        {win && !win.draw && (
-          <>
-            <PartyPopper size={44} className="mx-auto text-gold mb-3" />
-            <p className="text-sm uppercase tracking-widest text-muted mb-1">Hai vinto</p>
-            <h2 className="font-baloo font-bold text-3xl text-gold leading-tight mb-1">{win.prize.name}</h2>
-            <p className="font-semibold mb-3">da {win.company.name}</p>
-            {win.message && <p className="text-sm text-muted mb-4">{win.message}</p>}
-            <CopyButton text={win.code} className="w-full justify-between text-lg mb-3" />
-            <p className="text-xs text-muted mb-6">Valido online e in negozio fino al <span className="text-white font-semibold">{formatDate(win.expires_at)}</span></p>
-            <div className="flex flex-col gap-2">
-              {win.company.website && (
-                <a href={webUrl(win.company.website)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full bg-orange px-6 py-3 font-bold btn-glow transition">Visita {win.company.name} <ExternalLink size={16} aria-hidden /></a>
-              )}
-              <Link href="/app" className="rounded-full glass px-6 py-3 font-bold hover:border-gold/50 transition">I miei premi</Link>
-              <Link href="/aziende" className="rounded-full px-6 py-3 font-bold text-muted hover:text-white transition">Scopri altre aziende</Link>
-            </div>
-            <div className="mt-5 text-left"><ShareReferral refreshKey={shareKey} /></div>
-          </>
-        )}
-        {loss && (
-          <>
-            <Frown size={44} className="mx-auto text-muted mb-3" />
-            <h2 className="font-baloo font-bold text-3xl leading-tight mb-2">Questa volta no!</h2>
-            <p className="text-sm text-muted mb-6">{loss.message || 'Non hai vinto, ma domani puoi riprovare.'}</p>
-            <div className="flex flex-col gap-2">
-              <Link href="/aziende" className="rounded-full bg-orange px-6 py-3 font-bold btn-glow transition">Scopri altre aziende</Link>
-              <Link href="/app" className="rounded-full glass px-6 py-3 font-bold hover:border-gold/50 transition">I miei premi</Link>
-            </div>
-            <div className="mt-5 text-left"><ShareReferral refreshKey={shareKey} /></div>
-          </>
-        )}
-      </Modal>
+      <WinDialog open={winOpen} onClose={closeWin} win={win} loss={loss} shareKey={shareKey} logo={win ? info.companies.find((c) => c.id === win.company_id)?.logo_url : null} />
     </PageShell>
   );
 }

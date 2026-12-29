@@ -8,7 +8,7 @@ import PublicHeader from './_catalog/PublicHeader';
 import SearchBox from './_catalog/SearchBox';
 import CompanyCard from './_catalog/CompanyCard';
 import CategoryIcon from './_catalog/CategoryIcon';
-import { ChevronLeft, ChevronRight, ChevronDown, Eye, EyeOff, Loader2, Zap, ShieldCheck, Shield, Briefcase, Store, User, Users, Trophy, Handshake, Star, ArrowRight, Gift } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Eye, EyeOff, Loader2, Zap, ShieldCheck, Users, Trophy, Handshake, Star, ArrowRight, Gift } from 'lucide-react';
 import {
   motion,
   AnimatePresence,
@@ -19,6 +19,7 @@ import {
 } from 'framer-motion';
 import { API_URL, type Company } from '../lib/api';
 import { categoryLabel, type CatalogCategory } from '../lib/catalog';
+import { AuthAside, ConsentFields, ProfileChooser } from './_auth/AuthPanels';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -102,13 +103,14 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [authStep, setAuthStep] = useState<'form' | 'otp'>('form');
+  const [adminForm, setAdminForm] = useState(false);
   const [pendingSession, setPendingSession] = useState<AuthSession | null>(null);
   const [demoOn, setDemoOn] = useState(false);
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
   useEffect(() => {
     fetch(`${API_URL}/demo/status`).then((r) => r.json()).then((d) => setDemoOn(!!(d.enabled && d.seeded))).catch(() => {});
   }, []);
-  const demoLogin = async (profile: string) => {
+  const demoLogin = async (profile: 'utente' | 'partner') => {
     setDemoBusy(profile); setAuthError(null);
     try {
       const r = await fetch(`${API_URL}/demo/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile }) });
@@ -156,6 +158,7 @@ export default function Home() {
     setShowPassword(false);
     setAuthMode('register');
     setAuthStep('form');
+    setAdminForm(false);
     setPendingSession(null);
   }, []);
 
@@ -220,7 +223,7 @@ export default function Home() {
       const response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, ...(authMode === 'register' && { nome, ...(cognome && { cognome }), ...(phone && { phone }), ...(city && { city }), ...(birthDate && { birth_date: birthDate }), marketing_consent: marketing, partner_contact_consent: partnerContact, ...(ref && { ref }) }) }),
+        body: JSON.stringify({ email, password, ...(authMode === 'register' && { nome, ...(cognome && { cognome }), ...(phone && { phone }), ...(city && { city }), ...(birthDate && { birth_date: birthDate }), marketing_consent: marketing, partner_contact_consent: partnerContact, terms_accepted: true, ...(ref && { ref }) }) }),
       });
 
       const data = await response.json();
@@ -595,7 +598,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
             </div>
             <div>
               <p className="font-bold mb-4">Legale</p>
-              <ul className="space-y-3 text-sm text-muted"><li><a href="#" className="hover:text-gold transition">Privacy Policy</a></li><li><a href="#" className="hover:text-gold transition">Termini di servizio</a></li><li><a href="#" className="hover:text-gold transition">Cookie</a></li></ul>
+              <ul className="space-y-3 text-sm text-muted"><li><Link href="/privacy" className="hover:text-gold transition">Privacy Policy</Link></li><li><Link href="/termini" className="hover:text-gold transition">Termini e condizioni</Link></li><li><Link href="/cookie" className="hover:text-gold transition">Cookie</Link></li></ul>
             </div>
             <div>
               <p className="font-bold mb-4">Contatti</p>
@@ -608,7 +611,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
         </div>
       </footer>
 
-      {/* SIGNUP MODAL */}
+      {/* ACCESSO / ISCRIZIONE */}
       <AnimatePresence>
         {showSignup && (
           <motion.div
@@ -616,116 +619,93 @@ header { animation: slideDown 0.6s ease-out forwards; }
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={closeAuth}
-            className="fixed inset-0 bg-navy-dark/70 backdrop-blur-sm flex items-center justify-center p-5 z-40"
+            className="fixed inset-0 bg-navy-dark/75 backdrop-blur-sm flex items-center justify-center p-3 md:p-6 z-40"
           >
             <motion.div
               role="dialog"
               aria-modal="true"
               aria-label={authMode === 'register' ? 'Iscriviti' : 'Accedi'}
-              initial={{ opacity: 0, y: 30, scale: 0.95 }}
+              initial={{ opacity: 0, y: 30, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.97 }}
               transition={{ duration: 0.3, ease }}
               onClick={(e) => e.stopPropagation()}
-              className={`glass relative rounded-3xl w-full ${authMode === 'login' && demoOn && authStep === 'form' ? 'max-w-2xl' : 'max-w-sm'} p-8 md:p-10 border border-gold/20 max-h-[92vh] overflow-y-auto`}
+              className="relative w-full max-w-4xl md:min-h-[640px] max-h-[94vh] overflow-hidden rounded-[28px] border border-gold/25 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.8)] grid md:grid-cols-[0.9fr_1.1fr]"
+              style={{ background: '#0a1540' }}
             >
-              <button onClick={closeAuth} aria-label="Chiudi" className="absolute top-6 right-6 text-3xl leading-none text-muted hover:text-gold transition">×</button>
-              {authStep === 'otp' ? (
-                <>
-                  <h2 className="text-3xl font-bold font-baloo mb-3">Verifica email</h2>
-                  <p className="text-sm text-muted mb-8">Inserisci il codice a 6 cifre che ti abbiamo inviato.</p>
-                  <form onSubmit={handleOtp} className="space-y-4">
-                    <input type="text" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="one-time-code" required autoFocus className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white text-center text-2xl tracking-[0.5em] placeholder-muted outline-none focus:border-gold transition" />
-                    {authError && <p role="alert" className="text-sm text-orange">{authError}</p>}
-                    <button type="submit" disabled={authLoading} className="w-full px-6 py-3 rounded-full bg-gradient-to-r from-orange to-orange/80 text-white font-bold btn-glow transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
-                      {authLoading && <Loader2 size={18} className="animate-spin" />}
-                      Verifica
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <>
-              {authMode === 'login' && demoOn ? (
-                <div>
-                  <h2 className="text-3xl md:text-4xl font-bold font-baloo mb-2">Come vuoi <span className="text-gold">provare</span> La Lotteria?</h2>
-                  <p className="text-sm text-muted mb-7">Scegli un profilo ed entra con un clic: nessuna password, dati di esempio.</p>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {([
-                      ['utente', 'Alessandro Cairo', 'Utente · chi gioca e vince', 'Gira la ruota, giri bonus, premi e classifica', User, 'from-orange/30 to-gold/10'],
-                      ['partner', 'Cinquantasei 56', 'Partner · negozio di abbigliamento donna, Codogno', 'Profilo azienda, codici sconto, numeri e chi ha vinto i suoi premi', Store, 'from-emerald-400/25 to-gold/10'],
-                      ['commerciale', 'Commerciale', 'Vende e segue gli sponsor', 'Schede sponsor, follow-up e richieste partner', Briefcase, 'from-sky-400/25 to-gold/10'],
-                      ['admin', 'Amministratore', 'Controlla tutta la piattaforma', 'Ruote, aziende, percentuali, vetrina ed estrazione', Shield, 'from-fuchsia-400/25 to-gold/10'],
-                    ] as const).map(([id, label, role, desc, Icon, grad]) => (
-                      <button key={id} type="button" onClick={() => demoLogin(id)} disabled={demoBusy !== null} className="group text-left rounded-2xl border border-white/10 bg-navy-dark/50 p-5 hover:border-gold/60 hover:-translate-y-0.5 hover:shadow-[0_8px_30px_-8px_rgba(255,200,80,0.35)] transition disabled:opacity-60">
-                        <span className={`w-12 h-12 rounded-xl bg-gradient-to-br ${grad} ring-1 ring-gold/25 flex items-center justify-center mb-4`}>
-                          {demoBusy === id ? <Loader2 size={22} className="animate-spin text-gold" /> : <Icon size={22} className="text-gold" aria-hidden />}
-                        </span>
-                        <span className="block font-baloo font-bold text-lg leading-tight">{label}</span>
-                        <span className="block text-xs text-gold/90 mb-1.5">{role}</span>
-                        <span className="block text-xs text-muted leading-relaxed">{desc}</span>
-                        <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-gold opacity-70 group-hover:opacity-100 transition">Entra <ArrowRight size={14} className="group-hover:translate-x-0.5 transition" /></span>
-                      </button>
-                    ))}
-                  </div>
-                  <AnimatePresence>
-                    {authError && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-orange mt-4">{authError}</motion.p>}
-                  </AnimatePresence>
-                </div>
-              ) : (
-              <>
-              <h2 className="text-3xl font-bold font-baloo mb-8">{authMode === 'register' ? 'Iscriviti' : 'Accedi'}</h2>
-              <form onSubmit={handleSignup} className="space-y-4">
-                {authMode === 'register' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <input type="text" name="nome" placeholder="Nome" autoComplete="given-name" required autoFocus className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
-                    <input type="text" name="cognome" placeholder="Cognome" autoComplete="family-name" required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
-                  </div>
-                )}
-                <input type="email" name="email" placeholder="Email" autoComplete="email" required autoFocus={authMode === 'login'} className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
-                {authMode === 'register' && (
+              <button onClick={closeAuth} aria-label="Chiudi" className="absolute top-4 right-4 z-10 h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 text-xl leading-none text-white grid place-items-center transition">×</button>
+              <AuthAside mode={authStep === 'otp' ? 'otp' : authMode === 'register' ? 'register' : demoOn && !adminForm ? 'demo' : adminForm ? 'admin' : 'login'} />
+              <div className="overflow-y-auto max-h-[94vh] p-6 sm:p-9 md:p-11 flex flex-col justify-center">
+                {authStep === 'otp' ? (
                   <>
-                    <input type="tel" name="phone" placeholder="Telefono (serve alle aziende per contattarti se vinci)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="text" name="city" placeholder="Città" autoComplete="address-level2" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
-                      <input type="date" name="birth_date" aria-label="Data di nascita" max={new Date(Date.now() - 18 * 365.25 * 86400000).toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white outline-none focus:border-gold transition [color-scheme:dark]" />
-                    </div>
+                    <h2 className="text-3xl font-bold font-baloo mb-3">Verifica email</h2>
+                    <p className="text-sm text-muted mb-8">Inserisci il codice a 6 cifre che ti abbiamo inviato.</p>
+                    <form onSubmit={handleOtp} className="space-y-4">
+                      <input type="text" name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000" autoComplete="one-time-code" required autoFocus className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white text-center text-2xl tracking-[0.5em] placeholder-muted outline-none focus:border-gold transition" />
+                      {authError && <p role="alert" className="text-sm text-orange">{authError}</p>}
+                      <button type="submit" disabled={authLoading} className="w-full px-6 py-3 rounded-full bg-gradient-to-r from-orange to-orange/80 text-white font-bold btn-glow transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+                        {authLoading && <Loader2 size={18} className="animate-spin" />}
+                        Verifica
+                      </button>
+                    </form>
+                  </>
+                ) : authMode === 'login' && demoOn && !adminForm ? (
+                  <div>
+                    <h2 className="text-3xl md:text-4xl font-bold font-baloo mb-6">Come vuoi <span className="text-gold">provare</span> La Lotteria?</h2>
+                    <ProfileChooser busy={demoBusy} onPick={demoLogin} onAdmin={() => { setAdminForm(true); setAuthError(null); }} />
+                    <AnimatePresence>
+                      {authError && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-orange mt-4">{authError}</motion.p>}
+                    </AnimatePresence>
+                  </div>
+                ) : (
+                  <>
+                    {adminForm && (
+                      <button type="button" onClick={() => { setAdminForm(false); setAuthError(null); }} className="self-start inline-flex items-center gap-1.5 text-sm text-muted hover:text-gold transition mb-4"><ChevronLeft size={16} aria-hidden /> Torna ai profili</button>
+                    )}
+                    <h2 className="text-3xl md:text-4xl font-bold font-baloo mb-1">{authMode === 'register' ? 'Crea il tuo account' : adminForm ? 'Accesso amministratore' : 'Accedi'}</h2>
+                    <p className="text-sm text-muted mb-7">{authMode === 'register' ? 'Gratis, ci metti un minuto.' : adminForm ? 'Inserisci le credenziali dell\u2019amministratore.' : 'Inserisci i tuoi dati per entrare.'}</p>
+                    <form onSubmit={handleSignup} className="space-y-4">
+                      {authMode === 'register' && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <input type="text" name="nome" placeholder="Nome" autoComplete="given-name" required autoFocus className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                          <input type="text" name="cognome" placeholder="Cognome" autoComplete="family-name" required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                        </div>
+                      )}
+                      <input type="email" name="email" placeholder="Email" autoComplete="email" required autoFocus={authMode === 'login'} className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                      {authMode === 'register' && (
+                        <>
+                          <input type="tel" name="phone" placeholder="Telefono (lo vede solo l\u2019azienda da cui vinci, se acconsenti)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                          <div className="grid grid-cols-2 gap-3">
+                            <input type="text" name="city" placeholder="Città" autoComplete="address-level2" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                            <input type="date" name="birth_date" aria-label="Data di nascita" max={new Date(Date.now() - 18 * 365.25 * 86400000).toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white outline-none focus:border-gold transition [color-scheme:dark]" />
+                          </div>
+                        </>
+                      )}
+                      <div className="relative">
+                        <input type={showPassword ? 'text' : 'password'} name="password" placeholder={authMode === 'register' ? 'Password (min. 12: maiuscola, numero, simbolo)' : 'Password'} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={authMode === 'register' ? 12 : 1} required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition pr-12" />
+                        <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Nascondi password' : 'Mostra password'} className="absolute right-4 top-1/2 -translate-y-1/2 text-muted hover:text-gold transition">
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                      {authMode === 'register' && <ConsentFields />}
+                      <AnimatePresence>
+                        {authError && (
+                          <motion.p role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-sm text-orange overflow-hidden">{authError}</motion.p>
+                        )}
+                      </AnimatePresence>
+                      <button type="submit" disabled={authLoading} className="w-full px-6 py-3.5 rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-baloo font-bold text-lg btn-glow transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+                        {authLoading && <Loader2 size={18} className="animate-spin" />}
+                        {authMode === 'register' ? 'Iscriviti' : 'Accedi'}
+                      </button>
+                    </form>
+                    {!adminForm && (
+                      <button onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setAuthError(null); }} className="w-full text-center text-sm text-muted hover:text-gold transition mt-6">
+                        {authMode === 'register' ? 'Hai già un account? Accedi' : 'Non hai un account? Iscriviti'}
+                      </button>
+                    )}
                   </>
                 )}
-                <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} name="password" placeholder={authMode === 'register' ? 'Password (min. 12: maiuscola, numero, simbolo)' : 'Password'} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={authMode === 'register' ? 12 : 1} required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition pr-12" />
-                  <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Nascondi password' : 'Mostra password'} className="absolute right-4 top-1/2 -translate-y-1/2 text-muted hover:text-gold transition">
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-                {authMode === 'register' && (
-                  <label className="flex items-start gap-3 text-xs text-muted cursor-pointer">
-                    <input type="checkbox" name="marketing" className="mt-0.5 accent-orange" />
-                    <span>Voglio ricevere offerte e novità dalle aziende partner (facoltativo).</span>
-                  </label>
-                )}
-                {authMode === 'register' && (
-                  <label className="flex items-start gap-3 text-xs text-muted cursor-pointer">
-                    <input type="checkbox" name="partner_contact" className="mt-0.5 accent-orange" />
-                    <span>Se vinco un premio, acconsento che l&apos;azienda che lo offre possa contattarmi (email o telefono) per consegnarlo o propormi altre promozioni. Posso revocare il consenso in qualsiasi momento.</span>
-                  </label>
-                )}
-                <AnimatePresence>
-                  {authError && (
-                    <motion.p role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-sm text-orange overflow-hidden">{authError}</motion.p>
-                  )}
-                </AnimatePresence>
-                <button type="submit" disabled={authLoading} className="w-full px-6 py-3 rounded-full bg-gradient-to-r from-orange to-orange/80 text-white font-bold btn-glow transition flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
-                  {authLoading && <Loader2 size={18} className="animate-spin" />}
-                  {authMode === 'register' ? 'Iscriviti' : 'Accedi'}
-                </button>
-              </form>
-              <button onClick={() => { setAuthMode(authMode === 'register' ? 'login' : 'register'); setAuthError(null); }} className="w-full text-center text-sm text-muted hover:text-gold transition mt-6">
-                {authMode === 'register' ? 'Hai già un account? Accedi' : 'Non hai un account? Iscriviti'}
-              </button>
-              </>
-              )}
-                </>
-              )}
+              </div>
             </motion.div>
           </motion.div>
         )}

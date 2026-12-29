@@ -5,8 +5,7 @@ import bcryptjs from 'bcryptjs';
 
 export const DEMO_DOMAIN = 'demo.lalotteria.test';
 export const DEMO_PROFILES = {
-  admin: { email: `demo.admin@${DEMO_DOMAIN}`, nome: 'Demo', cognome: 'Admin', role: 'admin' },
-  commerciale: { email: `demo.commerciale@${DEMO_DOMAIN}`, nome: 'Marco', cognome: 'Commerciale', role: 'commerciale' },
+  // solo due profili a un clic. L'amministratore entra con le sue credenziali (non esiste un admin demo).
   partner: { email: `demo.partner@${DEMO_DOMAIN}`, nome: 'Cinquantasei', cognome: '56', role: 'partner' },
   utente: { email: `demo.utente@${DEMO_DOMAIN}`, nome: 'Alessandro', cognome: 'Cairo', role: 'user' },
 };

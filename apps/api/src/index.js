@@ -18,6 +18,9 @@ const app = express();
 const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 5555 : 5555; // in locale resta 5555; gli host (Render, Railway…) impostano PORT
 
 // ========== VALIDAZIONE SCHEMA ==========
+// versione dei testi legali accettati all'iscrizione (aggiornala quando cambiano)
+const PRIVACY_VERSION = '2026-12';
+
 const signupSchema = z.object({
   email: z.string()
     .email('Email non valida')
@@ -37,6 +40,8 @@ const signupSchema = z.object({
   marketing_consent: z.boolean().optional(),
   // consenso (privacy policy) a essere contattato dalle aziende di cui vinci un premio
   partner_contact_consent: z.boolean().optional(),
+  // accettazione di termini e privacy (obbligatoria) e conferma di maggiore età
+  terms_accepted: z.literal(true, { error: 'Devi accettare Termini e Informativa privacy' }),
   city: z.string().trim().max(80, 'Città troppo lunga').optional(),
   birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data di nascita non valida').optional(),
   ref: z.string().trim().max(20).optional(),
@@ -189,6 +194,8 @@ app.post('/auth/signup', authLimiter, validateBody(signupSchema), async (req, re
       birth_date: birth_date && !Number.isNaN(Date.parse(birth_date)) ? birth_date : undefined,
       partner_contact_consent: partner_contact_consent === true ? true : undefined,
       consent_at: partner_contact_consent === true ? new Date().toISOString() : undefined,
+      terms_accepted_at: new Date().toISOString(),
+      privacy_version: PRIVACY_VERSION,
     });
 
     let data;
@@ -2208,7 +2215,7 @@ app.patch('/admin/wheel-settings', requireAdmin, async (req, res) => {
         caps[t] = Math.round(v * 10000) / 10000;
         total += caps[t];
       }
-      if (total > 0.95) return res.status(400).json({ error: 'La somma delle fasce non può superare il 95% (deve restare spazio per "Non hai vinto")' });
+      if (Math.abs(total - 1) > 0.001) return res.status(400).json({ error: 'Le percentuali delle quattro fasce devono fare esattamente 100%' });
       patch.tier_caps = caps;
     }
     for (const k of ['min_companies', 'max_companies', 'min_prizes', 'max_prizes']) {
