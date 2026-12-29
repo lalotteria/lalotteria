@@ -130,6 +130,17 @@ export default function AppPage() {
     });
   };
 
+  // Demo: azzera il giro di oggi per riprovare subito
+  const resetDemoSpin = async () => {
+    try {
+      await api('/demo/reset-spins', { method: 'POST', body: JSON.stringify({ scope: 'me' }) });
+      window.location.reload();
+    } catch (err) {
+      if (handleAuthError(err)) return;
+      alert('Reset non riuscito: ' + (err as Error).message);
+    }
+  };
+
   const resetSpinForDev = async () => {
     try {
       const result = await api<{ success: boolean; message: string }>('/spin/reset', { method: 'POST' });
@@ -259,6 +270,9 @@ export default function AppPage() {
       {demoMode && (
         <div className="bg-gold/15 border-b border-gold/30 text-center text-xs md:text-sm py-2 px-4">
           <b className="text-gold">Modalità demo</b> · dati di esempio · <Link href="/demo" className="underline font-semibold hover:text-gold">cambia profilo</Link>
+          {!isRestricted && (
+            <> · <button onClick={resetDemoSpin} className="underline font-semibold hover:text-gold">resetta il giro di oggi</button></>
+          )}
         </div>
       )}
       <main className="max-w-7xl mx-auto px-4 md:px-7 py-8 md:py-12">

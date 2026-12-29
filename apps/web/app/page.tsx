@@ -651,8 +651,8 @@ header { animation: slideDown 0.6s ease-out forwards; }
                   <p className="text-sm text-muted mb-7">Scegli un profilo ed entra con un clic: nessuna password, dati di esempio.</p>
                   <div className="grid sm:grid-cols-2 gap-3">
                     {([
-                      ['utente', 'Utente', 'Chi gioca e vince', 'Gira la ruota, giri bonus, premi e classifica', User, 'from-orange/30 to-gold/10'],
-                      ['partner', 'Partner', 'Il titolare di un\'attività', 'Premi, codici sconto e statistiche della sua azienda', Store, 'from-emerald-400/25 to-gold/10'],
+                      ['utente', 'Alessandro Cairo', 'Utente · chi gioca e vince', 'Gira la ruota, giri bonus, premi e classifica', User, 'from-orange/30 to-gold/10'],
+                      ['partner', 'Cinquantasei 56', 'Partner · negozio di abbigliamento donna, Codogno', 'Profilo azienda, codici sconto, numeri e chi ha vinto i suoi premi', Store, 'from-emerald-400/25 to-gold/10'],
                       ['commerciale', 'Commerciale', 'Vende e segue gli sponsor', 'Schede sponsor, follow-up e richieste partner', Briefcase, 'from-sky-400/25 to-gold/10'],
                       ['admin', 'Amministratore', 'Controlla tutta la piattaforma', 'Ruote, aziende, percentuali, vetrina ed estrazione', Shield, 'from-fuchsia-400/25 to-gold/10'],
                     ] as const).map(([id, label, role, desc, Icon, grad]) => (

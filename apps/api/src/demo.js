@@ -98,11 +98,12 @@ const REAL = {
     partner_tagline: 'Abbigliamento donna · Via Roma 56, Codogno',
     instagram: '56viaroma', address: 'Via Roma 56', postal_code: '26845', province: 'LO',
     logo_url: '/demo/56-logo.png', cover_url: '/demo/56-cover.jpg',
+    featured_order: 1, // prima in tutti gli elenchi (aziende in evidenza)
   },
 };
 const LOMBARDIA = ['Codogno', 'Lodi', 'Casalpusterlengo', 'Piacenza', 'Milano', 'Pavia', 'Cremona', 'Sant\'Angelo Lodigiano', 'Crema', 'Fiorenzuola d\'Arda'];
 
-const VETRINA = ['Pizzeria Da Gennaro', 'Fit Club Adriatico', 'Caffè del Corso', 'Trattoria Il Ponte'];
+const VETRINA = ['Cinquantasei 56', 'Pizzeria Da Gennaro', 'Fit Club Adriatico', 'Caffè del Corso'];
 const NOMI = ['Luca', 'Sara', 'Matteo', 'Chiara', 'Andrea', 'Martina', 'Davide', 'Elisa', 'Fabio', 'Valentina', 'Simone', 'Federica', 'Alessio', 'Noemi', 'Marco', 'Giorgia', 'Stefano', 'Francesca', 'Riccardo', 'Alice'];
 const COGNOMI = ['Rossi', 'Bianchi', 'Ferrari', 'Romano', 'Colombo', 'Ricci', 'Greco', 'Conti', 'De Luca', 'Mancini', 'Costa', 'Giordano', 'Rizzo', 'Lombardi'];
 const FILLERS = Array.from({ length: 36 }, (_, i) => [NOMI[i % NOMI.length], COGNOMI[(i * 5 + 3) % COGNOMI.length]]);
@@ -205,6 +206,7 @@ export async function seedDemo(supabase) {
     await supabase.from('companies').update({ contact_name: null, contact_email: null, contact_phone: null }).eq('id', c.id);
     let up = await supabase.from('companies').update(fields).eq('id', c.id);
     if (up.error) { const { address, postal_code, province, ...base } = fields; up = await supabase.from('companies').update(base).eq('id', c.id); }
+    if (up.error) { const { featured_order, ...base } = fields; await supabase.from('companies').update(base).eq('id', c.id); }
     Object.assign(c, fields);
   }
 
@@ -359,6 +361,29 @@ export function registerDemo(app, { supabase, jwt }) {
       res.json({ token, user: { id: data.id, email: data.email, nome: data.nome, role: data.role } });
     } catch (err) {
       res.status(500).json({ error: migrationHint(err) });
+    }
+  });
+
+  // Azzera il giro di oggi per riprovare subito, senza aspettare la mezzanotte.
+  // scope 'me': solo chi lo chiede (sessione demo o admin). scope 'demo': tutti i profili demo (solo admin).
+  app.post('/demo/reset-spins', async (req, res) => {
+    if (!enabled()) return res.status(404).json({ error: 'Demo non attiva' });
+    const u = decode(req);
+    if (!u || !(u.demo || u.role === 'admin')) return res.status(403).json({ error: 'Disponibile solo nelle sessioni demo o per gli amministratori' });
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      if (req.body?.scope === 'demo') {
+        if (u.role !== 'admin') return res.status(403).json({ error: 'Solo un amministratore può azzerare tutti i profili demo' });
+        const { data: ids, error } = await supabase.from('users').select('id').eq('is_demo', true);
+        if (error) throw error;
+        for (const part of chunk((ids || []).map((r) => r.id), 50)) await supabase.from('user_daily_spins').delete().eq('spin_date', today).in('user_id', part);
+        return res.json({ ok: true, users: ids?.length || 0 });
+      }
+      const rel = await supabase.rpc('release_daily_spin', { p_user: u.id });
+      if (rel.error) await supabase.from('user_daily_spins').delete().eq('spin_date', today).eq('user_id', u.id);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
   });
 

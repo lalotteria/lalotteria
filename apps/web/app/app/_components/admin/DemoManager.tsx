@@ -14,6 +14,14 @@ export default function DemoManager({ onError }: { onError: (e: string | null) =
   const [msg, setMsg] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'seed' | 'wipe' | null>(null);
 
+  const resetSpins = async () => {
+    setBusy('spins'); setMsg(null); onError(null);
+    try {
+      const r = await api<{ users: number }>('/demo/reset-spins', { method: 'POST', body: JSON.stringify({ scope: 'demo' }) });
+      setMsg(`Giri di oggi azzerati per ${r.users} profili demo: possono girare di nuovo.`);
+    } catch (e) { onError((e as Error).message); } finally { setBusy(null); }
+  };
+
   const load = () => api<Status>('/demo/status').then(setStatus).catch((e: Error) => onError(e.message));
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -46,6 +54,13 @@ export default function DemoManager({ onError }: { onError: (e: string | null) =
           <div className="glass rounded-2xl p-5 flex items-center justify-between gap-4 flex-wrap">
             <p className="text-sm">Stato: <b className={status.seeded ? 'text-green-400' : 'text-muted'}>{status.seeded ? 'dati demo presenti' : 'nessun dato demo'}</b></p>
             <Link href="/demo" className="text-sm font-semibold text-gold hover:underline">Apri la pagina /demo (accesso ai profili)</Link>
+          </div>
+          <div className="glass rounded-2xl p-5 flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <p className="font-semibold text-sm">Resetta i giri di oggi</p>
+              <p className="text-xs text-muted">Per fare più prove di fila: tutti i profili demo tornano a poter girare la ruota.</p>
+            </div>
+            <button onClick={resetSpins} disabled={busy !== null || !status.seeded} className="inline-flex items-center gap-2 rounded-full bg-gold text-navy-dark px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy === 'spins' && <Loader2 size={16} className="animate-spin" />} Resetta i giri</button>
           </div>
           {msg && <p className="rounded-xl border border-gold/30 bg-gold/10 p-4 text-sm text-gold">{msg}</p>}
           <div className="flex flex-wrap gap-3">
