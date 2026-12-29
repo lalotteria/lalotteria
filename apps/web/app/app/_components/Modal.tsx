@@ -2,17 +2,21 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { createPortal } from 'react-dom';
 import { Check, Copy, X } from 'lucide-react';
 import { copyText } from '../../../lib/api';
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 
-// Modale accessibile: Esc, click fuori, focus sul pannello all'apertura e ritorno al trigger alla chiusura
+// Modale accessibile: Esc, click fuori, focus sul pannello all'apertura e ritorno al trigger alla chiusura.
+// Disegnata nel <body> (portale) così nessun antenato con transform/filter può tagliare o sdoppiare lo sfondo;
+// il pannello è opaco, il corpo scorre da solo e il piè di pagina (footer) resta fisso senza far vedere ciò che sta sotto.
 export default function Modal({
   open,
   onClose,
   label,
   children,
+  footer,
   className = '',
   flush = false,
 }: {
@@ -20,6 +24,7 @@ export default function Modal({
   onClose: () => void;
   label: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   className?: string;
   flush?: boolean;
 }) {
@@ -27,6 +32,8 @@ export default function Modal({
   const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +50,9 @@ export default function Modal({
     };
   }, [open]);
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -51,7 +60,7 @@ export default function Modal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-navy-dark/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-[#030a2e]/80 backdrop-blur-md"
         >
           <motion.div
             ref={panel}
@@ -64,17 +73,18 @@ export default function Modal({
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.97 }}
             transition={{ duration: 0.3, ease }}
             onClick={(e) => e.stopPropagation()}
-            className={`glass relative w-full max-h-[90vh] overflow-y-auto rounded-3xl border border-gold/20 ${flush ? 'p-0' : 'p-8'} outline-none ${className}`}
-            style={{ background: 'rgba(10, 21, 64, 0.92)' }}
+            className={`relative w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(92dvh,920px)] flex flex-col overflow-hidden rounded-3xl border border-gold/25 bg-[#0a1540] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.85)] outline-none ${className}`}
           >
-            <button onClick={onClose} aria-label="Chiudi" className={`absolute top-5 right-5 z-10 p-1.5 transition ${flush ? 'rounded-full bg-black/30 text-white hover:bg-black/50' : 'text-muted hover:text-gold'}`}>
-              <X size={22} />
+            <button onClick={onClose} aria-label="Chiudi" className={`absolute top-4 right-4 z-20 h-9 w-9 grid place-items-center rounded-full transition ${flush ? 'bg-black/35 text-white hover:bg-black/55' : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'}`}>
+              <X size={20} />
             </button>
-            {children}
+            <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${flush ? '' : 'p-6 sm:p-8'}`}>{children}</div>
+            {footer && <div className="shrink-0 border-t border-white/10 bg-[#0a1540] px-6 sm:px-8 py-4">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 

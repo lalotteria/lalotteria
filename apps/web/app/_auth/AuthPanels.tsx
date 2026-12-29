@@ -40,7 +40,7 @@ export function AuthAside({ mode }: { mode: AsideMode }) {
   const c = COPY[mode];
   return (
     <aside className="relative hidden md:flex flex-col justify-between overflow-hidden p-10 text-white" style={{ background: 'radial-gradient(120% 90% at 0% 0%, #1a3fa0 0%, #0a1f6b 45%, #050f3d 100%)' }}>
-      <motion.svg aria-hidden viewBox="-100 -100 200 200" className="absolute -right-28 -bottom-28 w-[420px] opacity-[0.16]" animate={reduce ? undefined : { rotate: 360 }} transition={{ duration: 90, repeat: Infinity, ease: 'linear' }}>
+      <motion.svg aria-hidden viewBox="-100 -100 200 200" className="absolute -right-44 -top-44 w-[460px] opacity-[0.12]" animate={reduce ? undefined : { rotate: 360 }} transition={{ duration: 90, repeat: Infinity, ease: 'linear' }}>
         {Array.from({ length: 12 }, (_, i) => <path key={i} d="M0 0 L-52 -86 A100 100 0 0 1 52 -86 Z" transform={`rotate(${i * 30})`} fill={['#fb621f', '#ffc01c', '#ffffff'][i % 3]} />)}
         <circle r="24" fill="#050f3d" /><circle r="14" fill="#ffc01c" />
       </motion.svg>

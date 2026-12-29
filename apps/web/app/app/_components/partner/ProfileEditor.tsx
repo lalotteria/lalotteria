@@ -91,9 +91,24 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
   };
 
   return (
-    <Modal open={open} onClose={onClose} label="Profilo azienda" className="max-w-3xl">
-      <form onSubmit={save} className="max-h-[85vh] overflow-y-auto p-6 md:p-8 space-y-8">
-        <div className="flex items-start justify-between gap-4">
+    <Modal
+      open={open}
+      onClose={onClose}
+      label="Profilo azienda"
+      className="max-w-3xl"
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {error && <p role="alert" className="mr-auto text-sm text-orange">{error}</p>}
+          {saved && <span className="inline-flex items-center gap-1.5 text-sm text-green-400"><Check size={16} /> Salvato</span>}
+          <button type="button" onClick={onClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
+          <button type="submit" form="profile-form" disabled={saving} className="rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-7 py-2.5 btn-glow transition disabled:opacity-60 inline-flex items-center gap-2">
+            {saving && <Loader2 size={16} className="animate-spin" />} Salva modifiche
+          </button>
+        </div>
+      }
+    >
+      <form id="profile-form" onSubmit={save} className="space-y-8">
+        <div className="flex items-start justify-between gap-4 pr-12">
           <div>
             <h2 className="font-baloo font-bold text-2xl">Profilo dell&apos;azienda</h2>
             <p className="text-sm text-muted mt-1">Quello che scrivi qui è ciò che gli utenti vedono nella tua scheda sul sito.</p>
@@ -170,15 +185,6 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
             <Field name="contact_phone" title="Telefono" type="tel" form={form} set={set} />
           </div>
         </section>
-
-        {error && <p role="alert" className="text-sm text-orange">{error}</p>}
-        <div className="sticky bottom-0 -mx-6 md:-mx-8 px-6 md:px-8 py-4 bg-navy-dark/95 backdrop-blur border-t border-white/10 flex items-center justify-end gap-3">
-          {saved && <span className="inline-flex items-center gap-1.5 text-sm text-green-400"><Check size={16} /> Salvato</span>}
-          <button type="button" onClick={onClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
-          <button type="submit" disabled={saving} className="rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-7 py-2.5 btn-glow transition disabled:opacity-60 inline-flex items-center gap-2">
-            {saving && <Loader2 size={16} className="animate-spin" />} Salva modifiche
-          </button>
-        </div>
       </form>
     </Modal>
   );

@@ -122,7 +122,7 @@ export default function AdminPanel({ onBack, role = 'admin' }: { onBack: () => v
 
       <div className="flex gap-6 items-start">
         <aside className="hidden md:block w-56 shrink-0 glass rounded-2xl p-3 sticky top-4">{nav}</aside>
-        {menuOpen && <div className="md:hidden fixed inset-x-4 top-24 z-40 glass rounded-2xl p-3 shadow-2xl bg-black/90">{nav}</div>}
+        {menuOpen && <div className="md:hidden fixed inset-x-4 top-24 z-40 rounded-2xl border border-gold/25 bg-[#0a1540] p-3 shadow-2xl">{nav}</div>}
 
         <div className="flex-1 min-w-0">
           {current.subs.length > 1 && (

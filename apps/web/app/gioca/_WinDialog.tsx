@@ -24,7 +24,7 @@ function Hero({ children }: { children: React.ReactNode }) {
         {Array.from({ length: 16 }, (_, i) => <path key={i} d="M0 0 L-9 -100 L9 -100 Z" fill="#fff" transform={`rotate(${i * 22.5})`} opacity={i % 2 ? 0.4 : 0.9} />)}
       </motion.svg>
       {CONFETTI.map(([x, y, c, s], i) => (
-        <motion.i key={i} aria-hidden className="absolute block rounded-sm" style={{ left: `${x}%`, top: `${y * 0.6}%`, width: s, height: s * 1.6, background: c, rotate: i * 37 }} initial={reduce ? false : { opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.05, duration: 0.5, ease }} />
+        <motion.i key={i} aria-hidden className="absolute block rounded-sm" style={{ left: `${x}%`, top: `${y * 0.32}%`, width: s, height: s * 1.6, background: c, rotate: i * 37 }} initial={reduce ? false : { opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + i * 0.05, duration: 0.5, ease }} />
       ))}
       <div className="relative w-full flex flex-col items-center">{children}</div>
     </div>
@@ -106,7 +106,7 @@ export default function WinDialog({ open, onClose, win, loss, shareKey, logo }: 
               <Link href="/aziende" className="rounded-full glass py-2.5 text-center text-sm font-bold hover:border-gold/50 transition">Scopri altre aziende</Link>
             </div>
 
-            <div className="rounded-2xl border border-gold/20 bg-white/[0.03] p-4"><ShareReferral refreshKey={shareKey} bare /></div>
+            <div className="rounded-2xl border border-gold/20 bg-white/[0.03] p-4 empty:hidden"><ShareReferral refreshKey={shareKey} bare /></div>
             <p className="text-[11px] text-muted text-center">{win.company.name} potrà contattarti per consegnarti il premio, se hai dato il consenso in fase di iscrizione.</p>
           </div>
         </div>

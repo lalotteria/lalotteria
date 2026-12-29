@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PartnerRequestForm from './PartnerRequestForm';
@@ -152,6 +153,16 @@ export default function Home() {
     }
   }, []);
 
+  // con il pop-up aperto la pagina dietro non scorre; Esc chiude
+  useEffect(() => {
+    if (!showSignup) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAuthRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, [showSignup]);
+
   const closeAuth = useCallback(() => {
     setShowSignup(false);
     setAuthError(null);
@@ -161,6 +172,8 @@ export default function Home() {
     setAdminForm(false);
     setPendingSession(null);
   }, []);
+  const closeAuthRef = useRef(closeAuth);
+  closeAuthRef.current = closeAuth;
 
   const completeAuth = (session: AuthSession) => {
     localStorage.setItem('token', session.token);
@@ -611,7 +624,8 @@ header { animation: slideDown 0.6s ease-out forwards; }
         </div>
       </footer>
 
-      {/* ACCESSO / ISCRIZIONE */}
+      {/* ACCESSO / ISCRIZIONE: nel body, così nessun antenato taglia lo sfondo */}
+      {typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
         {showSignup && (
           <motion.div
@@ -619,7 +633,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={closeAuth}
-            className="fixed inset-0 bg-navy-dark/75 backdrop-blur-sm flex items-center justify-center p-3 md:p-6 z-40"
+            className="fixed inset-0 z-[100] flex items-center justify-center p-3 md:p-6 bg-[#030a2e]/80 backdrop-blur-md"
           >
             <motion.div
               role="dialog"
@@ -630,12 +644,13 @@ header { animation: slideDown 0.6s ease-out forwards; }
               exit={{ opacity: 0, y: 20, scale: 0.97 }}
               transition={{ duration: 0.3, ease }}
               onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-4xl md:min-h-[640px] max-h-[94vh] overflow-hidden rounded-[28px] border border-gold/25 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.8)] grid md:grid-cols-[0.9fr_1.1fr]"
+              className="relative w-full max-w-4xl md:min-h-[640px] max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-[28px] border border-gold/25 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.8)] grid md:grid-cols-[0.9fr_1.1fr]"
               style={{ background: '#0a1540' }}
             >
               <button onClick={closeAuth} aria-label="Chiudi" className="absolute top-4 right-4 z-10 h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 text-xl leading-none text-white grid place-items-center transition">×</button>
               <AuthAside mode={authStep === 'otp' ? 'otp' : authMode === 'register' ? 'register' : demoOn && !adminForm ? 'demo' : adminForm ? 'admin' : 'login'} />
-              <div className="overflow-y-auto max-h-[94vh] p-6 sm:p-9 md:p-11 flex flex-col justify-center">
+              <div className="overflow-y-auto overscroll-contain max-h-[calc(100dvh-1.5rem)] p-6 sm:p-9 md:p-11 flex flex-col">
+                <div className="my-auto flex flex-col">
                 {authStep === 'otp' ? (
                   <>
                     <h2 className="text-3xl font-bold font-baloo mb-3">Verifica email</h2>
@@ -674,7 +689,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
                       <input type="email" name="email" placeholder="Email" autoComplete="email" required autoFocus={authMode === 'login'} className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
                       {authMode === 'register' && (
                         <>
-                          <input type="tel" name="phone" placeholder="Telefono (lo vede solo l\u2019azienda da cui vinci, se acconsenti)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
+                          <input type="tel" name="phone" placeholder="Telefono (facoltativo)" autoComplete="tel" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
                           <div className="grid grid-cols-2 gap-3">
                             <input type="text" name="city" placeholder="Città" autoComplete="address-level2" className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition" />
                             <input type="date" name="birth_date" aria-label="Data di nascita" max={new Date(Date.now() - 18 * 365.25 * 86400000).toISOString().slice(0, 10)} className="w-full px-4 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white outline-none focus:border-gold transition [color-scheme:dark]" />
@@ -682,7 +697,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
                         </>
                       )}
                       <div className="relative">
-                        <input type={showPassword ? 'text' : 'password'} name="password" placeholder={authMode === 'register' ? 'Password (min. 12: maiuscola, numero, simbolo)' : 'Password'} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={authMode === 'register' ? 12 : 1} required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition pr-12" />
+                        <input type={showPassword ? 'text' : 'password'} name="password" placeholder={authMode === 'register' ? 'Password (almeno 12 caratteri)' : 'Password'} autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} minLength={authMode === 'register' ? 12 : 1} required className="w-full px-5 py-3 rounded-xl bg-navy-dark/60 border border-white/10 text-white placeholder-muted outline-none focus:border-gold transition pr-12" />
                         <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Nascondi password' : 'Mostra password'} className="absolute right-4 top-1/2 -translate-y-1/2 text-muted hover:text-gold transition">
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
@@ -705,11 +720,13 @@ header { animation: slideDown 0.6s ease-out forwards; }
                     )}
                   </>
                 )}
+                </div>
               </div>
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body)}
     </div>
   );
 }
