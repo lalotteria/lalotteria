@@ -78,7 +78,7 @@ export default function Modal({
             <button onClick={onClose} aria-label="Chiudi" className={`absolute top-4 right-4 z-20 h-9 w-9 grid place-items-center rounded-full transition ${flush ? 'bg-black/35 text-white hover:bg-black/55' : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'}`}>
               <X size={20} />
             </button>
-            <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${flush ? '' : 'p-6 sm:p-8'}`}>{children}</div>
+            <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${flush ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : 'p-6 sm:p-8'}`}>{children}</div>
             {footer && <div className="shrink-0 border-t border-white/10 bg-[#0a1540] px-6 sm:px-8 py-4">{footer}</div>}
           </motion.div>
         </motion.div>

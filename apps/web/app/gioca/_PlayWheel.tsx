@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import ShareReferral from '../_catalog/ShareReferral';
+import ShareReferral, { prefetchReferral } from '../_catalog/ShareReferral';
 import { api, ApiError, clearSession, getToken, type SpinLoss, type SpinResult } from '../../lib/api';
 import { playClick, playTada, soundEnabled } from '../../lib/sounds';
 import PageShell from '../_catalog/PageShell';
@@ -54,6 +54,8 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
     clearSession();
     router.replace(`/?auth=login&next=${encodeURIComponent(here)}`);
   }, [router, here]);
+
+  useEffect(() => { prefetchReferral(); }, []);
 
   useEffect(() => {
     if (!getToken()) {
