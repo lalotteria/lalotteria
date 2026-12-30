@@ -115,7 +115,7 @@ export default function CategoriesManager({ onError }: { onError: (e: string | n
         {tops.map((t) => (
           <div key={t.id} className={`glass rounded-2xl p-4 ${t.is_active ? '' : 'opacity-60'}`}>
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center"><CategoryIcon icon={t.icon} size={20} className="text-gold" /></span>
+              <span className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center"><CategoryIcon icon={t.icon} slug={t.slug} size={20} className="text-gold" /></span>
               {nameInput(t)}
               <select value={t.icon ?? ''} onChange={(e) => patch(t.id, { icon: e.target.value })} className={inputClass} aria-label={`Icona ${t.name}`}>
                 <option value="" className="bg-navy-dark">Icona…</option>

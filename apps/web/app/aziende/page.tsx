@@ -108,7 +108,7 @@ function Catalog() {
           <button onClick={() => setParam({ cat: null, sub: null })} className={chip(!activeCat)}>Tutte</button>
           {categories.map((c) => (
             <button key={c.id} onClick={() => setParam({ cat: c.slug, sub: null })} className={chip(activeCat?.id === c.id)}>
-              <CategoryIcon icon={c.icon} size={16} /> {c.name}
+              <CategoryIcon icon={c.icon} slug={c.slug} size={16} /> {c.name}
             </button>
           ))}
         </div>

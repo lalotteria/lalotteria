@@ -358,7 +358,7 @@ header { animation: slideDown 0.6s ease-out; }
             <div className="mt-6 flex flex-wrap justify-center gap-2">
               {categories.slice(0, 6).map((c) => (
                 <Link key={c.id} href={`/aziende?cat=${c.slug}`} className="inline-flex items-center gap-2 rounded-full border border-white/15 hover:border-gold/60 px-4 py-2 text-sm font-semibold transition">
-                  <CategoryIcon icon={c.icon} size={16} className="text-gold" /> {c.name}
+                  <CategoryIcon icon={c.icon} slug={c.slug} size={16} className="text-gold" /> {c.name}
                 </Link>
               ))}
             </div>
@@ -410,7 +410,7 @@ header { animation: slideDown 0.6s ease-out; }
                 const on = c.id === activeCat.id;
                 return (
                   <button key={c.id} role="tab" aria-selected={on} onClick={() => setActiveCatId(c.id)} className={`shrink-0 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition ${on ? 'border-gold bg-gold/15 text-gold shadow-[0_8px_30px_-10px_rgba(255,192,28,0.5)]' : 'border-white/10 bg-white/5 text-white/80 hover:border-gold/40 hover:text-white'}`}>
-                    <CategoryIcon icon={c.icon} size={18} className={on ? 'text-gold' : 'text-muted'} />
+                    <CategoryIcon icon={c.icon} slug={c.slug} size={18} className={on ? 'text-gold' : 'text-muted'} />
                     {c.name}
                     <span className={`text-xs rounded-full px-2 py-0.5 ${on ? 'bg-gold/20' : 'bg-white/10 text-muted'}`}>{c.count}</span>
                   </button>
@@ -420,7 +420,7 @@ header { animation: slideDown 0.6s ease-out; }
             <div className="glass rounded-3xl p-6 md:p-8 mt-4">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <div className="flex items-center gap-4">
-                  <span className="w-14 h-14 shrink-0 rounded-2xl bg-gradient-to-br from-orange/25 to-gold/15 ring-1 ring-gold/25 flex items-center justify-center"><CategoryIcon icon={activeCat.icon} size={28} className="text-gold" /></span>
+                  <span className="w-14 h-14 shrink-0 rounded-2xl bg-gradient-to-br from-orange/25 to-gold/15 ring-1 ring-gold/25 flex items-center justify-center"><CategoryIcon icon={activeCat.icon} slug={activeCat.slug} size={28} className="text-gold" /></span>
                   <div>
                     <p className="font-baloo font-bold text-2xl leading-tight">{activeCat.name}</p>
                     <p className="text-sm text-muted">{activeCat.count} {activeCat.count === 1 ? 'azienda' : 'aziende'} · {activeSubs.length} {activeSubs.length === 1 ? 'ruota' : 'ruote'}</p>

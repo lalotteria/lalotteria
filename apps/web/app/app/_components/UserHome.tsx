@@ -31,8 +31,8 @@ export default function UserHome({
   }, []);
 
   // ruote raggruppate per categoria
-  const groups = Object.values(wheels.reduce<Record<string, { id: string; name: string; icon: string | null; items: Wheel[] }>>((acc, w) => {
-    (acc[w.parent_id] ||= { id: w.parent_id, name: w.parent_name, icon: w.icon, items: [] }).items.push(w);
+  const groups = Object.values(wheels.reduce<Record<string, { id: string; name: string; slug: string; icon: string | null; items: Wheel[] }>>((acc, w) => {
+    (acc[w.parent_id] ||= { id: w.parent_id, name: w.parent_name, slug: w.slug, icon: w.icon, items: [] }).items.push(w);
     return acc;
   }, {}));
   const canSpin = !!status?.can_spin;
@@ -88,12 +88,12 @@ export default function UserHome({
         <div className="space-y-8">
           {shownGroups.map((g) => (
             <div key={g.id}>
-              <h3 className="font-baloo font-bold text-lg mb-3 flex items-center gap-2 text-gold"><CategoryIcon icon={g.icon} size={18} className="text-gold" /> {g.name}</h3>
+              <h3 className="font-baloo font-bold text-lg mb-3 flex items-center gap-2 text-gold"><CategoryIcon icon={g.icon} slug={g.slug} size={18} className="text-gold" /> {g.name}</h3>
               <div className="grid sm:grid-cols-2 gap-4">
                 {g.items.map((w) => (
                   <div key={w.id} className="glass rounded-3xl p-5 flex flex-col gap-4 hover:border-gold/40 transition">
                     <div className="flex items-center gap-3">
-                      <span className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-orange/25 to-gold/15 ring-1 ring-gold/25 flex items-center justify-center"><CategoryIcon icon={w.icon} size={24} className="text-gold" /></span>
+                      <span className="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br from-orange/25 to-gold/15 ring-1 ring-gold/25 flex items-center justify-center"><CategoryIcon icon={w.icon} slug={w.sub_slug ?? w.slug} size={26} className="text-gold" /></span>
                       <div className="min-w-0">
                         <p className="font-baloo font-bold text-xl leading-tight truncate">{w.name}</p>
                         <p className="text-xs text-muted">{w.count} {w.count === 1 ? 'azienda' : 'aziende'}</p>
