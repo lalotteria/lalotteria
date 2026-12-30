@@ -277,6 +277,8 @@ const generateCode = () => {
 // ========== COLLABORAZIONE: regole dei codici premio (le decide solo l'admin) ==========
 const COLLAB_TYPES = ['apparizione', 'collaborazione', 'sponsor', 'scambio'];
 const COLLAB_DEFAULT = {
+  custom_wheel: false,
+  custom_wheel_fee: null,
   contract_type: 'collaborazione', code_prefix: 'LOT', code_style: 'random', code_length: 8, code_group: 4,
   serial_pad: 5, serial_next: 1, ttl_days: PRIZE_TTL_DAYS, coupon_mode: 'none', fixed_coupon: null, notes: null,
 };
@@ -418,8 +420,14 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
   const userId = req.user.id;
   let requestedCompany = typeof req.body?.company_id === 'string' ? req.body.company_id : null;
   const requestedCategory = typeof req.body?.category_id === 'string' ? req.body.category_id : null;
+  const custom = req.body?.custom_wheel === true;
   try {
     if (requestedCompany && !UUID_RE.test(requestedCompany)) return res.status(400).json({ error: 'Azienda non valida' });
+    if (custom) {
+      // Ruota Personalizzata: solo i premi dell'azienda scelta, e solo se il pacchetto è attivo
+      if (!requestedCompany) return res.status(400).json({ error: 'Azienda non valida' });
+      if (!(await loadCollab(requestedCompany)).custom_wheel) return res.status(403).json({ error: 'Questa ruota personalizzata non è attiva', code: 'locked' });
+    }
     if (requestedCategory && !UUID_RE.test(requestedCategory)) return res.status(400).json({ error: 'Categoria non valida' });
     if (!requestedCompany && !requestedCategory) {
       // Giro generico: parte da un'azienda giocabile qualsiasi
@@ -430,7 +438,7 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
       requestedCompany = list[crypto.randomInt(list.length)].id;
     }
     // Ruota della categoria dell'azienda: deve avere almeno un premio disponibile (prima di consumare il giro)
-    const pool0 = await wheel.loadPool(requestedCategory ? null : requestedCompany, requestedCategory);
+    const pool0 = await wheel.loadPool(requestedCategory ? null : requestedCompany, requestedCategory, custom);
     if (pool0.error) return res.status(pool0.status || 404).json({ error: pool0.error });
     if (!pool0.prizes.some((p) => p.remaining > 0)) {
       return res.status(404).json({ error: 'Questa ruota non ha premi disponibili' });
@@ -449,7 +457,7 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
 
     let reservedPrize = null;
     try {
-      const pool = await wheel.loadPool(requestedCategory ? null : requestedCompany, requestedCategory);
+      const pool = await wheel.loadPool(requestedCategory ? null : requestedCompany, requestedCategory, custom);
       if (pool.error) throw new Error(pool.error);
       const result = await wheel.draw(pool);
       if (result.error) throw new Error(result.error);
@@ -471,7 +479,7 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
       const companyId = company.id;
       const { row } = await issueWin({ userId, prize, companyId });
 
-      logEvent({ type: 'spin', user_id: userId, company_id: companyId, meta: result.meta });
+      logEvent({ type: 'spin', user_id: userId, company_id: companyId, meta: custom ? { ...result.meta, custom_wheel: true } : result.meta });
       const draw = await drawInfoForPrize(prize.id, userId);
       res.json({
         draw,
@@ -508,6 +516,16 @@ app.get('/wheel', async (req, res) => {
     const cat = typeof req.query.category_id === 'string' ? req.query.category_id : null;
     const comp = typeof req.query.company_id === 'string' ? req.query.company_id : null;
     if ((cat && !UUID_RE.test(cat)) || (comp && !UUID_RE.test(comp)) || (!cat && !comp)) return res.status(400).json({ error: 'Parametri non validi' });
+    if (comp && !cat && req.query.custom === '1') {
+      // Ruota Personalizzata: gli spicchi sono i premi dell'azienda
+      if (!(await loadCollab(comp)).custom_wheel) return res.status(403).json({ error: 'Questa ruota personalizzata non è attiva', code: 'locked' });
+      const sp = await wheel.loadPool(comp, null, true);
+      if (sp.error) return res.status(sp.status || 404).json({ error: sp.error });
+      const co = sp.companies.find((c) => c.id === comp);
+      if (!co) return res.status(404).json({ error: 'Ruota non trovata' });
+      const prizes = sp.prizes.filter((p) => p.remaining > 0).map((p) => ({ id: p.id, name: p.name, tier: p.tier }));
+      return res.json({ custom: true, category: { id: co.id, name: co.name, slug: '' }, companies: [{ id: co.id, name: co.name, logo_url: co.logo_url ?? null, color: co.color ?? null }], prizes, has_prizes: prizes.length > 0 });
+    }
     const pool = await wheel.loadPool(cat ? null : comp, cat);
     if (pool.error) return res.status(pool.status || 404).json({ error: pool.error });
     let category = null;
@@ -745,12 +763,21 @@ app.get('/companies', async (req, res) => {
   try {
     const { data, error } = await selectCompanies(PRIZES_SEL, (q) => q);
     if (error) throw error;
-    const companies = (await playableCompanies(data)).map(({ wheel_active, win_message, lose_message, ...c }) => c);
+    const companies = await withCustomFlag((await playableCompanies(data)).map(({ wheel_active, win_message, lose_message, ...c }) => c));
     res.json({ companies });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
+
+// aggiunge a ogni azienda il flag "ha la ruota personalizzata"
+const withCustomFlag = async (list) => {
+  try {
+    const { data } = await supabase.from('collaborations').select('company_id, custom_wheel').eq('custom_wheel', true);
+    const on = new Set((data || []).map((r) => r.company_id));
+    return list.map((c) => ({ ...c, custom_wheel: on.has(c.id) }));
+  } catch { return list; }
+};
 
 // GET /vetrina — fino a 4 aziende in vetrina: slot programmati attivi oggi, poi riempimento automatico
 const computeVetrina = async () => {
@@ -789,7 +816,7 @@ const computeVetrina = async () => {
 
 app.get('/vetrina', async (req, res) => {
   try {
-    res.json({ companies: await computeVetrina() });
+    res.json({ companies: await withCustomFlag(await computeVetrina()) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -815,7 +842,8 @@ app.get('/companies/:id', async (req, res) => {
       subcategory = cats?.find((c) => c.id === company.subcategory_id) ?? null;
     }
     const list = company.wheel_active === false ? [] : await resolvePrizes(prizes);
-    res.json({ company: { ...company, prizes: list, category, subcategory } });
+    const custom_wheel = !!(await loadCollab(company.id)).custom_wheel;
+    res.json({ company: { ...company, prizes: list, category, subcategory, custom_wheel } });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2419,7 +2447,7 @@ app.patch('/admin/discount-codes/:id', requireAdmin, async (req, res) => {
 // ========== COLLABORAZIONI (ADMIN): tipo di accordo e regole dei codici ==========
 const COLLAB_MISSING = 'Per attivare la gestione delle collaborazioni serve la migrazione 015 (supabase/migrations/015_collaborations.sql).';
 const collabMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /collaborations|collaboration_coupons|collaboration_log|schema cache/i.test(e.message || ''));
-const RULE_KEYS = ['contract_type', 'code_prefix', 'code_style', 'code_length', 'code_group', 'serial_pad', 'serial_next', 'ttl_days', 'coupon_mode', 'fixed_coupon', 'notes'];
+const RULE_KEYS = ['custom_wheel', 'custom_wheel_fee', 'contract_type', 'code_prefix', 'code_style', 'code_length', 'code_group', 'serial_pad', 'serial_next', 'ttl_days', 'coupon_mode', 'fixed_coupon', 'notes'];
 
 const collabLog = async (companyId, actorId, action, detail) => {
   try { await supabase.from('collaboration_log').insert([{ company_id: companyId, actor_id: actorId ?? null, action, detail: detail ?? null }]); } catch { /* il registro non deve bloccare */ }
@@ -2449,6 +2477,9 @@ app.get('/admin/collaborations', requireAdmin, async (req, res) => {
       if (c.assigned_win_id) o.assigned++; else o.free++;
     }
     const byCo = Object.fromEntries((collabs || []).map((c) => [c.company_id, c]));
+    const { data: reqs } = await supabase.from('wheel_unlock_requests').select('company_id').eq('status', 'pending');
+    const pendingBy = {};
+    for (const r of reqs || []) pendingBy[r.company_id] = (pendingBy[r.company_id] || 0) + 1;
     const items = companies.filter((c) => !c.is_platform).map((c) => ({
       company: { id: c.id, name: c.name, logo_url: c.logo_url ?? null, color: c.color ?? null },
       collaboration: byCo[c.id] ?? null,
@@ -2457,6 +2488,7 @@ app.get('/admin/collaborations', requireAdmin, async (req, res) => {
       sponsor_end: c.sponsor_end ?? null,
       sponsor_fee: c.sponsor_fee ?? null,
       coupons: cnt[c.id] ?? { free: 0, assigned: 0 },
+      unlock_requests: pendingBy[c.id] ?? 0,
     }));
     res.json({ items, missing_migration: false });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -2477,10 +2509,13 @@ app.get('/admin/collaborations/:companyId', requireAdmin, async (req, res) => {
     const actorBy = Object.fromEntries((actors || []).map((a) => [a.id, { nome: a.nome, cognome: a.cognome }]));
     const log = (logRows || []).map(({ actor_id, ...l }) => ({ ...l, actor: actorBy[actor_id] ?? null }));
     const counts = await couponCounts(co.id);
+    const { data: ur } = await supabase.from('wheel_unlock_requests').select('id, contact, message, status, created_at, handled_at').eq('company_id', co.id).order('created_at', { ascending: false }).limit(10);
+    const unlockRows = ur || [];
     const { count: wins } = await supabase.from('user_premi').select('id', { count: 'exact', head: true }).eq('company_id', co.id);
     res.json({
       company: { id: co.id, name: co.name },
       rule: Object.fromEntries(RULE_KEYS.map((k) => [k, rule[k] ?? null])),
+      unlock_requests: unlockRows,
       saved: rule.exists,
       sponsor: { status: co.sponsor_status ?? null, start: co.sponsor_start ?? null, end: co.sponsor_end ?? null, fee: co.sponsor_fee ?? null },
       coupons: counts,
@@ -2503,7 +2538,11 @@ app.put('/admin/collaborations/:companyId', requireAdmin, async (req, res) => {
       if (!Number.isInteger(n) || n < min || n > max) throw Object.assign(new Error(`${label}: valore tra ${min} e ${max}`), { status: 400 });
       return n;
     };
+    let fee = b.custom_wheel_fee === undefined ? prev.custom_wheel_fee : (b.custom_wheel_fee === null || b.custom_wheel_fee === '' ? null : Number(b.custom_wheel_fee));
+    if (fee !== null && fee !== undefined && (!Number.isFinite(fee) || fee < 0)) return res.status(400).json({ error: 'Importo della ruota personalizzata non valido' });
     const rule = {
+      custom_wheel: b.custom_wheel === undefined ? !!prev.custom_wheel : b.custom_wheel === true,
+      custom_wheel_fee: fee ?? null,
       contract_type: b.contract_type ?? prev.contract_type,
       code_prefix: cleanPrefix(b.code_prefix ?? prev.code_prefix),
       code_style: b.code_style ?? prev.code_style,
@@ -2583,6 +2622,16 @@ app.delete('/admin/collaborations/:companyId/coupons', requireAdmin, async (req,
     if (error) throw error;
     await collabLog(id, req.user.id, 'codici sconto liberi rimossi', null);
     res.json({ ok: true, coupons: await couponCounts(id) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /admin/collaborations/:companyId/unlock-requests/:rid/handled — segna una richiesta di sblocco come gestita
+app.post('/admin/collaborations/:companyId/unlock-requests/:rid/handled', requireAdmin, async (req, res) => {
+  try {
+    if (!UUID_RE.test(req.params.companyId) || !UUID_RE.test(req.params.rid)) return res.status(404).json({ error: 'Richiesta non trovata' });
+    const { error } = await supabase.from('wheel_unlock_requests').update({ status: 'handled', handled_at: new Date().toISOString(), handled_by: req.user.id }).eq('id', req.params.rid).eq('company_id', req.params.companyId);
+    if (error) throw error;
+    res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -2871,8 +2920,13 @@ app.get('/partner/collaboration', requirePartner, async (req, res) => {
     const rule = await loadCollab(companyId);
     const { data: co } = await supabase.from('companies').select('sponsor_start, sponsor_end').eq('id', companyId).maybeSingle();
     const counts = rule.coupon_mode === 'list' ? await couponCounts(companyId) : null;
+    const { data: pend } = await supabase.from('wheel_unlock_requests').select('created_at').eq('company_id', companyId).eq('status', 'pending').order('created_at', { ascending: false }).limit(1);
+    const pending = pend?.[0]?.created_at ?? null;
     res.json({
       configured: rule.exists,
+      custom_wheel: !!rule.custom_wheel,
+      unlock_pending: pending,
+      company_id: companyId,
       contract_type: rule.contract_type,
       example: buildCode(rule, rule.serial_next),
       ttl_days: rule.ttl_days,
@@ -2882,6 +2936,25 @@ app.get('/partner/collaboration', requirePartner, async (req, res) => {
       start: co?.sponsor_start ?? null,
       end: co?.sponsor_end ?? null,
     });
+  } catch (err) { partnerFail(res, err); }
+});
+
+// POST /partner/wheel-unlock — il partner chiede di sbloccare la Ruota Personalizzata (la gestisce l'admin)
+app.post('/partner/wheel-unlock', requirePartner, async (req, res) => {
+  try {
+    const companyId = await partnerCompanyId(req);
+    if ((await loadCollab(companyId)).custom_wheel) return res.status(409).json({ error: 'La tua ruota personalizzata è già attiva' });
+    const { data: open } = await supabase.from('wheel_unlock_requests').select('id').eq('company_id', companyId).eq('status', 'pending').limit(1);
+    if (open?.length) return res.json({ ok: true, already: true });
+    const contact = String(req.body?.contact || '').trim().slice(0, 120) || null;
+    const message = String(req.body?.message || '').trim().slice(0, 1000) || null;
+    const { error } = await supabase.from('wheel_unlock_requests').insert([{ company_id: companyId, requested_by: req.user.id, contact, message }]);
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') return res.status(409).json({ error: 'Serve la migrazione 016 (supabase/migrations/016_custom_wheel.sql).' });
+      throw error;
+    }
+    logEvent({ type: 'wheel_unlock_request', user_id: req.user.id, company_id: companyId });
+    res.json({ ok: true });
   } catch (err) { partnerFail(res, err); }
 });
 

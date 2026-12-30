@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Check, Copy, Download, Eye, ExternalLink, Gift, Loader2, Mail, MousePointerClick, Pencil, Phone, ScanLine, Search, Users } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Lock, Sparkles, Download, Eye, ExternalLink, Gift, Loader2, Mail, MousePointerClick, Pencil, Phone, ScanLine, Search, Users } from 'lucide-react';
 import { api, copyText, formatDate } from '../../../../lib/api';
+import Modal from '../Modal';
 import ProfileEditor, { mediaSrc, type PartnerCompany } from './ProfileEditor';
 
 type Overview = {
@@ -41,7 +42,7 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'text-gold' }: { icon: Reac
 }
 
 // ---------- codici sconto + convalida ----------
-type Collab = { configured: boolean; contract_type: string; example: string; ttl_days: number; coupon_mode: 'none' | 'fixed' | 'list'; fixed_coupon: string | null; coupons_free: number | null; start: string | null; end: string | null };
+type Collab = { configured: boolean; custom_wheel?: boolean; unlock_pending?: string | null; company_id?: string; contract_type: string; example: string; ttl_days: number; coupon_mode: 'none' | 'fixed' | 'list'; fixed_coupon: string | null; coupons_free: number | null; start: string | null; end: string | null };
 const COLLAB_LABEL: Record<string, string> = { apparizione: 'Apparizione', collaborazione: 'Collaborazione', sponsor: 'Sponsor', scambio: 'Scambio merce' };
 
 // il tuo accordo: solo lettura, le regole dei codici le gestisce La Lotteria
@@ -60,6 +61,95 @@ function CollabInfo() {
       </dl>
       <p className="text-xs text-muted mt-3">Le regole dei codici sono definite con La Lotteria alla firma dell&apos;accordo. Per cambiarle, contattaci.</p>
     </Card>
+  );
+}
+
+// ruota personalizzata: bloccata (da sbloccare con La Lotteria) oppure attiva
+const SUPPORT_EMAIL = 'lalotteriaitalianaa@gmail.com';
+const WHEEL_COLORS = ['#f97316', '#eab308', '#ec4899', '#8b5cf6', '#06b6d4', '#22c55e', '#f43f5e', '#3b82f6'];
+
+function WheelPreview({ locked }: { locked: boolean }) {
+  const n = 8;
+  const pt = (deg: number, r: number) => { const a = (deg * Math.PI) / 180; return [100 + r * Math.sin(a), 100 - r * Math.cos(a)]; };
+  return (
+    <div className="relative w-44 h-44 shrink-0">
+      <svg viewBox="0 0 200 200" className={`w-full h-full ${locked ? 'opacity-40 grayscale blur-[1.5px]' : ''}`} aria-hidden>
+        {Array.from({ length: n }, (_, i) => {
+          const [x0, y0] = pt((360 / n) * i, 94);
+          const [x1, y1] = pt((360 / n) * (i + 1), 94);
+          return <path key={i} d={`M100 100 L${x0} ${y0} A94 94 0 0 1 ${x1} ${y1} Z`} fill={WHEEL_COLORS[i % WHEEL_COLORS.length]} stroke="#0a1540" strokeWidth="2" />;
+        })}
+        <circle cx="100" cy="100" r="16" fill="#0a1540" stroke="#ffc01c" strokeWidth="3" />
+      </svg>
+      {locked && <span className="absolute inset-0 grid place-items-center"><span className="w-14 h-14 rounded-full bg-navy/90 ring-2 ring-gold/60 grid place-items-center"><Lock size={26} className="text-gold" aria-hidden /></span></span>}
+    </div>
+  );
+}
+
+function CustomWheelCard() {
+  const [c, setC] = useState<Collab | null>(null);
+  const [open, setOpen] = useState(false);
+  const [contact, setContact] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => { api<Collab>('/partner/collaboration').then(setC).catch(() => setC(null)); }, []);
+  useEffect(() => { load(); }, [load]);
+  if (!c) return null;
+
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { await api('/partner/wheel-unlock', { method: 'POST', body: JSON.stringify({ contact, message }) }); setOpen(false); setContact(''); setMessage(''); load(); }
+    catch (e) { setErr((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  if (c.custom_wheel) {
+    return (
+      <section aria-label="Ruota personalizzata" className="w-full rounded-3xl border border-gold/40 bg-gradient-to-br from-gold/10 to-orange/10 p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6">
+        <WheelPreview locked={false} />
+        <div className="text-center sm:text-left">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold text-green-400 mb-1"><Check size={14} aria-hidden /> Attiva</p>
+          <h3 className="font-baloo font-bold text-2xl mb-2">La tua ruota personalizzata</h3>
+          <p className="text-sm text-muted mb-4">Chi sceglie la tua azienda gira una ruota fatta solo dei tuoi premi e vince da te. La trovi nella tua scheda e in vetrina con il badge dedicato.</p>
+          {c.company_id && <Link href={`/gioca/${c.company_id}/personalizzata`} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-6 py-3 btn-glow transition">Provala <ExternalLink size={16} aria-hidden /></Link>}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label="Ruota personalizzata" className="w-full rounded-3xl border border-white/15 bg-white/[0.04] p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6">
+      <WheelPreview locked />
+      <div className="text-center sm:text-left">
+        <p className="inline-flex items-center gap-1.5 text-xs font-bold text-gold mb-1"><Sparkles size={14} aria-hidden /> Pacchetto Ruota personalizzata</p>
+        <h3 className="font-baloo font-bold text-2xl mb-2">Sblocca la tua ruota personalizzata</h3>
+        <p className="text-sm text-muted mb-4">Una ruota tutta tua, con solo i tuoi premi: chi ti sceglie gira la tua ruota e vince da te. Più visibilità in vetrina e un pulsante dedicato nella tua scheda. Per attivarla ti contatta il nostro team.</p>
+        {c.unlock_pending ? (
+          <p className="inline-flex items-center gap-2 rounded-full bg-gold/15 text-gold text-sm font-semibold px-4 py-2"><Check size={16} aria-hidden /> Richiesta inviata il {formatDate(c.unlock_pending)}: ti ricontattiamo presto.</p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+            <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-6 py-3 btn-glow transition"><Lock size={16} aria-hidden /> Richiedi lo sblocco</button>
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Ruota personalizzata')}`} className="inline-flex items-center gap-2 text-sm font-bold text-gold hover:underline"><Mail size={16} aria-hidden /> Scrivi al supporto</a>
+          </div>
+        )}
+      </div>
+
+      <Modal open={open} onClose={() => setOpen(false)} label="Richiesta di sblocco" className="max-w-md" footer={
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {err && <p role="alert" className="mr-auto text-sm text-orange">{err}</p>}
+          <button type="button" onClick={() => setOpen(false)} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Annulla</button>
+          <button type="button" onClick={send} disabled={busy} className="rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-7 py-2.5 btn-glow transition disabled:opacity-60 inline-flex items-center gap-2">{busy && <Loader2 size={16} className="animate-spin" />} Invia richiesta</button>
+        </div>
+      }>
+        <h2 className="font-baloo font-bold text-2xl pr-10 mb-1">Sblocca la ruota personalizzata</h2>
+        <p className="text-sm text-muted mb-5">Lasciaci un recapito: il team ti contatta per spiegarti il pacchetto e attivarlo.</p>
+        <label className="block text-xs font-semibold text-muted mb-1.5" htmlFor="wu-contact">Telefono o email (facoltativo)</label>
+        <input id="wu-contact" value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm mb-4 focus:outline-none focus:border-gold/50" />
+        <label className="block text-xs font-semibold text-muted mb-1.5" htmlFor="wu-msg">Messaggio (facoltativo)</label>
+        <textarea id="wu-msg" value={message} maxLength={1000} rows={4} onChange={(e) => setMessage(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-gold/50" />
+      </Modal>
+    </section>
   );
 }
 
@@ -324,6 +414,7 @@ export default function PartnerPortal({ profileOpen, setProfileOpen, onCompany, 
           <h2 className="font-baloo font-bold text-2xl md:text-3xl text-center mb-1">La ruota dove compare <span className="text-gold">{c.name}</span></h2>
           <p className="text-muted text-center text-sm mb-6">Così la vedono i giocatori: ogni giro vince sempre un premio di una delle aziende della ruota.</p>
           {wheelSlot}
+          <div className="w-full mt-8"><CustomWheelCard /></div>
         </section>
         <div className="space-y-6"><RedeemBox onDone={loadWinners} /><CollabInfo /><CodesPanel /></div>
       </div>

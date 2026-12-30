@@ -25,7 +25,18 @@ const buildSlices = (companies: { id: string; name: string }[]) => {
   return out;
 };
 
+// Ruota personalizzata: gli spicchi sono i premi dell'azienda (ripetuti fino ad avere una ruota piena)
+const buildPrizeSlices = (prizes: { id: string; name: string }[]) => {
+  const base = prizes.length ? prizes : [{ id: 'x', name: 'Premio' }];
+  const reps = Math.max(1, Math.ceil(MIN_SLICES / base.length));
+  const out: { id: string; name: string; color: string; companyId: string }[] = [];
+  for (let k = 0; k < reps; k++) base.forEach((p) => out.push({ id: `${p.id}#${k}`, companyId: p.id, name: p.name, color: WIN_COLORS[out.length % WIN_COLORS.length] }));
+  return out;
+};
+
 type WheelInfo = {
+  custom?: boolean;
+  prizes?: { id: string; name: string; tier?: number }[];
   category: { id: string; name: string; slug: string } | null;
   parent?: { id: string; name: string; slug: string } | null;
   companies: { id: string; name: string; logo_url: string | null; color: string | null }[];
@@ -33,9 +44,9 @@ type WheelInfo = {
 };
 
 // La ruota è della sottocategoria: si arriva da una categoria oppure dalla scheda di un'azienda (che indica la sua categoria)
-export default function PlayWheel({ categoryId, companyId }: { categoryId?: string; companyId?: string }) {
+export default function PlayWheel({ categoryId, companyId, custom = false }: { categoryId?: string; companyId?: string; custom?: boolean }) {
   const id = categoryId || companyId || '';
-  const here = categoryId ? `/gioca/categoria/${categoryId}` : `/gioca/${companyId}`;
+  const here = categoryId ? `/gioca/categoria/${categoryId}` : custom ? `/gioca/${companyId}/personalizzata` : `/gioca/${companyId}`;
   const router = useRouter();
   const wheel = useRef<WheelHandle>(null);
 
@@ -67,12 +78,12 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
     } catch {
       /* ignora */
     }
-    const q = categoryId ? `category_id=${categoryId}` : `company_id=${companyId}`;
+    const q = categoryId ? `category_id=${categoryId}` : `company_id=${companyId}${custom ? '&custom=1' : ''}`;
     Promise.all([api<WheelInfo>(`/wheel?${q}`), api<SpinStatus>('/spin/status')])
       .then(([w, s]) => { setInfo(w); setStatus(s); })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) return toLogin();
-        setError(e instanceof ApiError && e.status === 404 ? 'Ruota non trovata.' : (e as Error).message);
+        setError(e instanceof ApiError && e.status === 404 ? 'Ruota non trovata.' : e instanceof ApiError && e.status === 403 ? 'Questa ruota personalizzata non è ancora attiva.' : (e as Error).message);
       });
   }, [id, categoryId, companyId, router, toLogin]);
 
@@ -82,10 +93,10 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
     setSpinning(true);
     setSpinError(null);
     try {
-      const result = await api<SpinResult | SpinLoss>('/spin', { method: 'POST', body: JSON.stringify(categoryId ? { category_id: categoryId } : { company_id: companyId }) });
+      const result = await api<SpinResult | SpinLoss>('/spin', { method: 'POST', body: JSON.stringify(categoryId ? { category_id: categoryId } : custom ? { company_id: companyId, custom_wheel: true } : { company_id: companyId }) });
       const lost = result.won === false;
-      const slices = buildSlices(info.companies);
-      const mine = slices.filter((x) => x.companyId === result.company_id);
+      const slices = info.custom ? buildPrizeSlices(info.prizes ?? []) : buildSlices(info.companies);
+      const mine = info.custom ? slices.filter((x) => x.companyId === (result as SpinResult).prize_id) : slices.filter((x) => x.companyId === result.company_id);
       const pool = mine.length ? mine : slices;
       await wheel.current?.spinTo(pool[Math.floor(Math.random() * pool.length)].id);
       if (!lost) {
@@ -142,13 +153,23 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
   }
 
   const isRestricted = role === 'admin' || role === 'partner';
-  const items = buildSlices(info.companies);
+  const items = info.custom ? buildPrizeSlices(info.prizes ?? []) : buildSlices(info.companies);
+  const owner = info.custom ? info.companies[0] : null;
 
   return (
     <PageShell>
       <div className="max-w-3xl mx-auto px-4 md:px-7 py-8 md:py-12 flex flex-col items-center">
         <Link href="/app" className="self-start inline-flex items-center gap-2 text-sm text-muted hover:text-gold transition mb-6"><ArrowLeft size={16} aria-hidden /> Torna alle ruote</Link>
 
+        {owner ? (
+          <>
+            <Link href={`/azienda/${owner.id}`} className="mb-4 rounded-2xl ring-4 ring-gold/30 overflow-hidden w-20 h-20 grid place-items-center bg-white text-navy font-baloo font-bold text-3xl" aria-label={`Scheda di ${owner.name}`}>
+              {owner.logo_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={owner.logo_url} alt="" className="w-full h-full object-cover" /> : owner.name.slice(0, 1).toUpperCase()}
+            </Link>
+            <h1 className="font-baloo font-bold text-4xl md:text-6xl tracking-tight text-center mb-2"><span className="text-gold">{owner.name}</span></h1>
+            <p className="text-muted text-center mb-8">La ruota di {owner.name}: un giro al giorno e vinci uno dei suoi premi.</p>
+          </>
+        ) : (<>
         <h1 className="font-baloo font-bold text-4xl md:text-6xl tracking-tight text-center mb-2"><span className="text-gold">{info.category?.name ?? 'generale'}</span></h1>
         <p className="text-muted text-center mb-2">Un giro al giorno e vinci sempre un premio: può arrivare da una qualsiasi delle aziende di questa ruota.</p>
         {info.companies.length > 0 && (
@@ -161,6 +182,7 @@ export default function PlayWheel({ categoryId, companyId }: { categoryId?: stri
             ))}
           </ul>
         )}
+        </>)}
         {(status.bonus_spins ?? 0) > 0 && (
           <p className="-mt-4 mb-6 rounded-full bg-gold/15 border border-gold/40 text-gold text-sm font-semibold px-4 py-1.5">
             Hai {status.bonus_spins} {status.bonus_spins === 1 ? 'spin gratuita' : 'spin gratuite'}!

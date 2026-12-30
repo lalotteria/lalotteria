@@ -246,9 +246,13 @@ export async function seedDemo(supabase) {
   const RULE = { code_style: 'random', code_length: 8, code_group: 4, serial_pad: 5, serial_next: 1, ttl_days: 30, coupon_mode: 'none', fixed_coupon: null, notes: null };
   const collabRows = [
     { ...RULE, company_id: partnerCompany.id, contract_type: 'collaborazione', code_prefix: 'C56', coupon_mode: 'fixed', fixed_coupon: 'CINQUANTASEI10', notes: 'Accordo demo firmato: codice sconto in negozio e online' },
-    ...(fit ? [{ ...RULE, company_id: fit.id, contract_type: 'sponsor', code_prefix: 'FIT', code_style: 'sequential', ttl_days: 45 }] : []),
+    ...(fit ? [{ ...RULE, company_id: fit.id, contract_type: 'sponsor', code_prefix: 'FIT', code_style: 'sequential', ttl_days: 45, custom_wheel: true, custom_wheel_fee: 150 }] : []),
   ];
-  const collabRes = await supabase.from('collaborations').insert(collabRows);
+  let collabRes = await supabase.from('collaborations').insert(collabRows);
+  if (collabRes.error && /custom_wheel/i.test(collabRes.error.message || '')) {
+    // migrazione 016 non ancora eseguita: salva le regole senza il pacchetto ruota
+    collabRes = await supabase.from('collaborations').insert(collabRows.map(({ custom_wheel, custom_wheel_fee, ...r }) => r));
+  }
   if (collabRes.error && !/collaborations|schema cache/i.test(collabRes.error.message || '')) throw new Error(`collaborazioni demo: ${collabRes.error.message}`);
 
   // 7. utenti: i 4 profili + utenti che giocano

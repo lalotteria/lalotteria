@@ -10,17 +10,20 @@ type Rule = {
   code_prefix: string; code_style: 'random' | 'sequential'; code_length: number; code_group: number;
   serial_pad: number; serial_next: number; ttl_days: number;
   coupon_mode: 'none' | 'fixed' | 'list'; fixed_coupon: string | null; notes: string | null;
+  custom_wheel?: boolean; custom_wheel_fee?: number | null;
 };
 type Item = {
   company: { id: string; name: string; logo_url: string | null; color: string | null };
   collaboration: (Rule & { updated_at?: string }) | null;
   sponsor_status: string | null; sponsor_start: string | null; sponsor_end: string | null; sponsor_fee: number | null;
   coupons: { free: number; assigned: number };
+  unlock_requests?: number;
 };
 type Detail = {
   company: { id: string; name: string }; rule: Rule; saved: boolean;
   sponsor: { status: string | null; start: string | null; end: string | null; fee: number | null };
   coupons: { free: number; assigned: number; total: number }; wins: number; examples: string[];
+  unlock_requests?: { id: string; contact: string | null; message: string | null; status: 'pending' | 'handled'; created_at: string }[];
   log: { id: number; action: string; detail: Record<string, unknown> | null; created_at: string; actor: { nome: string; cognome: string } | null }[];
 };
 
@@ -98,7 +101,11 @@ export default function CollaborationsManager({ onError }: { onError: (e: string
                       <span className="block text-xs text-muted truncate">{typeLabel(c.contract_type)} · codici {c.code_prefix}-{c.code_style === 'sequential' ? 'seriali' : 'casuali'}{c.coupon_mode !== 'none' ? ` · sconto ${c.coupon_mode === 'fixed' ? 'fisso' : `da elenco (${i.coupons.free} liberi)`}` : ''}</span>
                     ) : <span className="block text-xs text-gold">Da impostare (usa il formato standard LOT)</span>}
                   </span>
-                  <span className="text-xs font-bold text-gold shrink-0">Gestisci</span>
+                  <span className="flex flex-col items-end gap-1 shrink-0">
+                    {!!i.unlock_requests && <span className="rounded-full bg-orange/20 text-orange text-[11px] font-bold px-2 py-0.5">Richiesta sblocco</span>}
+                    {c?.custom_wheel && <span className="rounded-full bg-gold/15 text-gold text-[11px] font-bold px-2 py-0.5">Ruota personalizzata</span>}
+                    <span className="text-xs font-bold text-gold">Gestisci</span>
+                  </span>
                 </button>
               </li>
             );
@@ -145,6 +152,11 @@ function Editor({ companyId, onClose, onSaved, onError }: { companyId: string; o
       setSaved(true); onSaved(); onError(null); await load();
     } catch (e) { setErr((e as Error).message); }
     finally { setSaving(false); }
+  };
+
+  const markHandled = async (rid: string) => {
+    try { await api(`/admin/collaborations/${companyId}/unlock-requests/${rid}/handled`, { method: 'POST' }); onSaved(); await load(); }
+    catch (e) { setErr((e as Error).message); }
   };
 
   const addCoupons = async () => {
@@ -196,6 +208,36 @@ function Editor({ companyId, onClose, onSaved, onError }: { companyId: string; o
               <div><label className={label} htmlFor="c-end">Fine</label><input id="c-end" type="date" value={sp.end} onChange={(e) => { setSp({ ...sp, end: e.target.value }); setSaved(false); }} className={`${input} [color-scheme:dark]`} /></div>
               <div><label className={label} htmlFor="c-fee">Compenso (€)</label><input id="c-fee" type="number" min={0} step="0.01" value={sp.fee} onChange={(e) => { setSp({ ...sp, fee: e.target.value }); setSaved(false); }} className={input} placeholder="Nessuno" /></div>
             </div>
+          </section>
+
+          <section aria-labelledby="c-wheel">
+            <h3 id="c-wheel" className="font-baloo font-bold text-lg mb-1">Ruota personalizzata</h3>
+            <p className="text-xs text-muted mb-3">Pacchetto a pagamento: l&apos;azienda ha una ruota tutta sua, con solo i suoi premi, e chi la sceglie vince da lei. Senza pacchetto resta nella ruota generica.</p>
+            <div className="grid sm:grid-cols-[1fr_1fr] gap-3 mb-3">
+              <div>
+                <span className={label}>Stato</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {([false, true] as const).map((on) => (
+                    <button key={String(on)} type="button" onClick={() => set('custom_wheel', on)} aria-pressed={!!rule.custom_wheel === on} className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${!!rule.custom_wheel === on ? 'border-gold bg-gold/10' : 'border-white/10 bg-white/5 hover:border-white/30'}`}>{on ? 'Attiva' : 'Bloccata'}</button>
+                  ))}
+                </div>
+              </div>
+              <div><label className={label} htmlFor="c-wfee">Compenso del pacchetto (€)</label><input id="c-wfee" type="number" min={0} step="0.01" value={rule.custom_wheel_fee ?? ''} onChange={(e) => set('custom_wheel_fee', e.target.value === '' ? null : Number(e.target.value))} className={input} placeholder="Nessuno" /></div>
+            </div>
+            {d.unlock_requests && d.unlock_requests.length > 0 && (
+              <ul className="space-y-2">
+                {d.unlock_requests.map((r) => (
+                  <li key={r.id} className="rounded-xl bg-white/5 px-4 py-3 text-sm flex items-start gap-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">{r.status === 'pending' ? 'Richiesta di sblocco' : 'Richiesta gestita'} · <span className="text-muted font-normal">{new Date(r.created_at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</span></span>
+                      {r.contact && <span className="block text-muted">Contatto: {r.contact}</span>}
+                      {r.message && <span className="block text-muted whitespace-pre-line">{r.message}</span>}
+                    </span>
+                    {r.status === 'pending' && <button type="button" onClick={() => markHandled(r.id)} className="shrink-0 rounded-full border border-gold/50 text-gold text-xs font-bold px-3 py-1.5 hover:bg-gold/10 transition">Segna gestita</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section aria-labelledby="c-code">

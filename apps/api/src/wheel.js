@@ -93,7 +93,7 @@ export function createWheel(supabase) {
   // Carica la ruota: UNA RUOTA PER SOTTOCATEGORIA. Le aziende che hanno solo la categoria
   // (nessuna sottocategoria) stanno nella ruota "Altro" della loro categoria.
   // `wheelOverride` è l'id di una sottocategoria (ruota della sottocategoria) oppure di una categoria (ruota "Altro").
-  async function loadPool(companyId, wheelOverride = null) {
+  async function loadPool(companyId, wheelOverride = null, solo = false) {
     const settings = await getSettings();
     let subId = null;
     let catId = null;
@@ -114,7 +114,7 @@ export function createWheel(supabase) {
     // chiave della ruota: sottocategoria, oppure "altro" della categoria, oppure nessuna
     const kind = subId ? 'sub' : catId ? 'altro' : 'none';
     const categoryId = subId || catId || null; // id della riga categories che dà il nome alla ruota
-    const wheelKey = subId || (catId ? `altro:${catId}` : 'none');
+    const wheelKey = solo ? `solo:${companyId}` : (subId || (catId ? `altro:${catId}` : 'none'));
 
     let q = supabase.from('companies').select('*');
     if (subId) q = q.eq('subcategory_id', subId);
@@ -123,7 +123,7 @@ export function createWheel(supabase) {
     let comp = await q;
     if (comp.error && missingColumn(comp.error) && companyId) comp = await supabase.from('companies').select('*').eq('id', companyId);
     if (comp.error) throw comp.error;
-    const companies = comp.data.filter((c) => c.wheel_active !== false && !sponsorHiddenReason(c));
+    const companies = comp.data.filter((c) => (!solo || c.id === companyId) && c.wheel_active !== false && !sponsorHiddenReason(c));
     const ids = companies.map((c) => c.id);
     if (!ids.length) return { companies: [], prizes: [], categoryId, parentId: catId, kind, wheelKey, settings };
 
@@ -139,7 +139,7 @@ export function createWheel(supabase) {
     }
     // i premi-biglietto (collegati a un'estrazione finale) entrano in ogni ruota
     let ticketCompanies = [];
-    const tk = await supabase.from('prizes').select('*').not('draw_id', 'is', null).eq('is_active', true);
+    const tk = solo ? { data: [] } : await supabase.from('prizes').select('*').not('draw_id', 'is', null).eq('is_active', true);
     if (!tk.error && tk.data?.length) {
       const have = new Set(prizes.map((p) => p.id));
       const extra = tk.data.filter((p) => !have.has(p.id) && (!p.available_from || p.available_from <= t) && (!p.available_until || p.available_until >= t));

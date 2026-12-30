@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, AtSign, Clock, ExternalLink, Gift, Globe, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft, AtSign, Sparkles, Clock, ExternalLink, Gift, Globe, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { api, ApiError, companyColor, getToken, type CategoryRef, type Company } from '../../../lib/api';
 import { track } from '../../../lib/catalog';
 import PageShell from '../../_catalog/PageShell';
@@ -32,6 +32,14 @@ export default function CompanyPage() {
     track('play_click', company.id);
     const wheelRef = company.subcategory ?? company.category;
     const target = wheelRef ? `/gioca/categoria/${wheelRef.id}` : `/gioca/${company.id}`;
+    if (getToken()) router.push(target);
+    else router.push(`/?auth=register&next=${encodeURIComponent(target)}`);
+  };
+
+  const playCustom = () => {
+    if (!company) return;
+    track('play_click', company.id);
+    const target = `/gioca/${company.id}/personalizzata`;
     if (getToken()) router.push(target);
     else router.push(`/?auth=register&next=${encodeURIComponent(target)}`);
   };
@@ -93,7 +101,7 @@ export default function CompanyPage() {
 
             <section className="glass rounded-3xl p-6 md:p-8">
               <h2 className="font-baloo font-bold text-2xl mb-4 flex items-center gap-2"><Gift className="text-orange" size={22} aria-hidden /> I premi di {company.name}</h2>
-              <p className="text-sm text-muted mb-4">Li puoi vincere girando la ruota{wheelName ? ` ${wheelName}` : ''}. Ogni giro vince un premio: quale dipende dalla fortuna e dalle scorte disponibili.</p>
+              <p className="text-sm text-muted mb-4">{company.custom_wheel ? `Li puoi vincere girando la ruota personalizzata di ${company.name}, oppure la ruota${wheelName ? ` ${wheelName}` : ' generale'}.` : `Li puoi vincere girando la ruota${wheelName ? ` ${wheelName}` : ''}.`} Ogni giro vince un premio: quale dipende dalla fortuna e dalle scorte disponibili.</p>
               {canPlay ? (
                 <ul className="grid sm:grid-cols-2 gap-3">
                   {company.prizes.map((p) => (
@@ -137,7 +145,21 @@ export default function CompanyPage() {
             )}
           </div>
 
-          <aside className="md:sticky md:top-24">
+          <aside className="md:sticky md:top-24 space-y-4">
+            {company.custom_wheel && (
+              <div className="rounded-3xl p-6 md:p-8 text-center border border-gold/50 bg-gradient-to-br from-gold/15 to-orange/10">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-gold mb-2"><Sparkles size={14} aria-hidden /> Ruota personalizzata</p>
+                <p className="font-baloo font-bold text-2xl mb-2">La ruota di {company.name}</p>
+                <p className="text-sm text-muted mb-5">Gira solo la sua ruota: vinci uno dei suoi premi, scelto tra quelli qui accanto.</p>
+                <button
+                  onClick={playCustom}
+                  disabled={!canPlay}
+                  className="w-full rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-baloo font-bold text-xl py-4 shadow-[0_10px_40px_-10px_rgba(251,98,31,0.8)] hover:scale-[1.03] active:scale-95 transition disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  GIRA LA SUA RUOTA
+                </button>
+              </div>
+            )}
             <div className="glass rounded-3xl p-6 md:p-8 text-center">
               <p className="font-baloo font-bold text-2xl mb-2">{wheelName ? `Ruota ${wheelName}` : 'Gira la ruota'}</p>
               <p className="text-sm text-muted mb-5">{company.name} è una delle aziende di questa ruota: il premio può arrivare da una qualsiasi di esse.</p>

@@ -11,6 +11,7 @@ export type Company = {
   logo_url: string | null;
   color: string | null;
   is_partner?: boolean;
+  custom_wheel?: boolean;
   is_sponsor?: boolean;
   partner_tagline?: string | null;
   partner_story?: string | null;
