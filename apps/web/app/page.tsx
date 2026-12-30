@@ -21,6 +21,7 @@ import {
 import { API_URL, type Company } from '../lib/api';
 import { categoryLabel, type CatalogCategory } from '../lib/catalog';
 import { AuthAside, ConsentFields, ProfileChooser } from './_auth/AuthPanels';
+import Wordmark from './_catalog/Wordmark';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -316,11 +317,11 @@ export default function Home() {
   ];
 
   return (
-    <div className="relative isolate min-h-screen bg-navy overflow-hidden">
+    <div className="relative isolate min-h-screen bg-royal-deep overflow-hidden">
 
       {/* BACKGROUND GRADIENT: -z-10 dentro `isolate`, altrimenti copre i contenuti non posizionati
           (es. gli h2 quando Framer rimuove il transform a fine reveal) */}
-      <div className="absolute inset-0 -z-10 pointer-events-none" style={{ background: 'linear-gradient(180deg, #022664 0%, #03307f 22%, #0a2a78 40%, #1a2b7a 58%, #0b2063 76%, #0a1540 100%)' }} />
+      <div className="absolute inset-0 -z-10 pointer-events-none bg-brand-page" />
 
       <style>{`
 @keyframes slideDown {
@@ -598,11 +599,11 @@ header { animation: slideDown 0.6s ease-out forwards; }
       <PartnerRequestForm />
 
       {/* FOOTER */}
-      <footer className="bg-navy-dark border-t border-white/10 py-16">
+      <footer className="bg-brand-footer border-t border-white/10 py-16">
         <div className="max-w-7xl mx-auto px-7">
           <div className="grid md:grid-cols-4 gap-12 mb-12">
             <div>
-              <p className="font-bold mb-4 text-lg">La Lotteria</p>
+              <Wordmark size="sm" className="mb-4" />
               <p className="text-sm text-muted leading-relaxed">La ruota della fortuna con premi veri da partner affidabili.</p>
             </div>
             <div>
@@ -645,7 +646,7 @@ header { animation: slideDown 0.6s ease-out forwards; }
               transition={{ duration: 0.3, ease }}
               onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-4xl md:min-h-[640px] max-h-[calc(100dvh-1.5rem)] overflow-hidden rounded-[28px] border border-gold/25 shadow-[0_30px_90px_-20px_rgba(0,0,0,0.8)] grid md:grid-cols-[0.9fr_1.1fr]"
-              style={{ background: '#0a1540' }}
+              style={{ background: '#050f3d' }}
             >
               <button onClick={closeAuth} aria-label="Chiudi" className="absolute top-4 right-4 z-10 h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 text-xl leading-none text-white grid place-items-center transition">×</button>
               <AuthAside mode={authStep === 'otp' ? 'otp' : authMode === 'register' ? 'register' : demoOn && !adminForm ? 'demo' : adminForm ? 'admin' : 'login'} />

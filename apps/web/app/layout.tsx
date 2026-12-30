@@ -15,12 +15,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description },
 }
 
-export const viewport: Viewport = { themeColor: "#022664" }
+export const viewport: Viewport = { themeColor: "#0a1f6b" }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="it">
-      <body className="bg-navy text-white font-manrope">
+      <body className="bg-royal-deep text-white font-manrope">
         {children}
         <ApiWake />
       </body>

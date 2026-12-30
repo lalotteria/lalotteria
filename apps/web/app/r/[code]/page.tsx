@@ -20,7 +20,7 @@ export default function ReferralLanding() {
   }, [code, router]);
 
   return (
-    <div className="min-h-screen bg-navy flex items-center justify-center text-gold">
+    <div className="min-h-screen bg-royal-deep flex items-center justify-center text-gold">
       <Loader2 className="animate-spin" size={36} aria-label="Caricamento" />
     </div>
   );

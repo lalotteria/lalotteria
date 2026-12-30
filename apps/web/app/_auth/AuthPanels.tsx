@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Gift, Loader2, ShieldCheck, Store, Ticket, User, Users } from 'lucide-react';
+import Wordmark from '../_catalog/Wordmark';
 
 export type AsideMode = 'register' | 'login' | 'demo' | 'admin' | 'otp';
 
@@ -39,13 +40,13 @@ export function AuthAside({ mode }: { mode: AsideMode }) {
   const reduce = useReducedMotion();
   const c = COPY[mode];
   return (
-    <aside className="relative hidden md:flex flex-col justify-between overflow-hidden p-10 text-white" style={{ background: 'radial-gradient(120% 90% at 0% 0%, #1a3fa0 0%, #0a1f6b 45%, #050f3d 100%)' }}>
+    <aside className="relative hidden md:flex flex-col justify-between overflow-hidden p-10 text-white bg-brand-panel">
       <motion.svg aria-hidden viewBox="-100 -100 200 200" className="absolute -right-44 -top-44 w-[460px] opacity-[0.12]" animate={reduce ? undefined : { rotate: 360 }} transition={{ duration: 90, repeat: Infinity, ease: 'linear' }}>
         {Array.from({ length: 12 }, (_, i) => <path key={i} d="M0 0 L-52 -86 A100 100 0 0 1 52 -86 Z" transform={`rotate(${i * 30})`} fill={['#fb621f', '#ffc01c', '#ffffff'][i % 3]} />)}
         <circle r="24" fill="#050f3d" /><circle r="14" fill="#ffc01c" />
       </motion.svg>
       <div className="relative">
-        <p className="font-baloo font-bold text-3xl tracking-tight"><span className="text-orange">La</span>Lotteria</p>
+        <Wordmark size="lg" />
       </div>
       <div className="relative">
         <h2 className="font-baloo font-bold text-4xl leading-[1.05] mb-4">{c.title}</h2>

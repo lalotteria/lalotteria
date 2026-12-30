@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Search } from 'lucide-react';
+import Wordmark from './Wordmark';
 
 // Header pubblico: trasparente in cima, pillola staccata dai bordi quando si scorre
 export default function PublicHeader({ onLogin, onRegister }: { onLogin?: () => void; onRegister?: () => void }) {
@@ -29,7 +30,7 @@ export default function PublicHeader({ onLogin, onRegister }: { onLogin?: () => 
       <div className={`${headerInner} ${scrolled ? headerPill : headerWide}`}>
 
         <span aria-hidden className={headerBackdrop(scrolled)} />
-        <Link href={home} className="font-baloo font-bold text-2xl tracking-tight"><span className="text-orange text-glow">La</span>Lotteria</Link>
+        <Link href={home} aria-label="La Lotteria, home" className="py-1"><Wordmark glow /></Link>
         <nav className="hidden md:flex gap-8" aria-label="Principale">
           <Link href="/aziende" className={`${link} inline-flex items-center gap-1.5`}><Search size={15} aria-hidden /> Cerca</Link>
           <a href="/#categorie" className={link}>Categorie</a>

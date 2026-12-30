@@ -28,6 +28,7 @@ import AdminPanel from './_components/admin/AdminPanel';
 import RoleHub from './_components/admin/RoleHub';
 import PartnerPortal from './_components/partner/PartnerPortal';
 import { mediaSrc, type PartnerCompany } from './_components/partner/ProfileEditor';
+import Wordmark from '../_catalog/Wordmark';
 
 type SpinStatus = { can_spin: boolean; next_spin_at: string | null; bonus_spins?: number };
 
@@ -177,18 +178,18 @@ export default function AppPage() {
   const isPartner = user?.role === 'partner';
   const isRestricted = isStaff || isPartner;
 
-  if (!user) return <div className="min-h-screen bg-navy" />;
+  if (!user) return <div className="min-h-screen bg-royal-deep" />;
 
   return (
     <div className="relative isolate min-h-screen">
-      <div className="fixed inset-0 -z-10 pointer-events-none bg-gradient-to-br from-navy via-navy to-navy-dark" />
+      <div className="fixed inset-0 -z-10 pointer-events-none bg-brand-page" />
 
       {/* HEADER */}
       <header className="sticky top-0 z-30 px-3 md:px-6 pt-3">
         <div className={`${headerInner} ${scrolled ? headerPill : headerWide}`}>
 
           <span aria-hidden className={headerBackdrop(scrolled)} />
-          <button onClick={() => {}} className="font-baloo font-bold text-2xl tracking-tight cursor-default"><span className="text-orange text-glow">La</span>Lotteria</button>
+          <span className="py-1"><Wordmark glow /></span>
           <div className="flex items-center gap-2">
             {!isRestricted && (
             <button onClick={toggleSound} aria-pressed={sound} aria-label={sound ? 'Disattiva suoni' : 'Attiva suoni'} className="p-2.5 rounded-full text-muted hover:text-gold hover:bg-white/5 transition">

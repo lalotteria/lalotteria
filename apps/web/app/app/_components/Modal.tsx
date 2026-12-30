@@ -73,13 +73,13 @@ export default function Modal({
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.97 }}
             transition={{ duration: 0.3, ease }}
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(92dvh,920px)] flex flex-col overflow-hidden rounded-3xl border border-gold/25 bg-[#0a1540] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.85)] outline-none ${className}`}
+            className={`relative w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[min(92dvh,920px)] flex flex-col overflow-hidden rounded-3xl border border-gold/25 bg-brand-dialog shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_30px_90px_-20px_rgba(0,0,0,0.85)] outline-none ${className}`}
           >
             <button onClick={onClose} aria-label="Chiudi" className={`absolute top-4 right-4 z-20 h-9 w-9 grid place-items-center rounded-full transition ${flush ? 'bg-black/35 text-white hover:bg-black/55' : 'bg-white/10 text-white/80 hover:bg-white/20 hover:text-white'}`}>
               <X size={20} />
             </button>
             <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${flush ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : 'p-6 sm:p-8'}`}>{children}</div>
-            {footer && <div className="shrink-0 border-t border-white/10 bg-[#0a1540] px-6 sm:px-8 py-4">{footer}</div>}
+            {footer && <div className="shrink-0 border-t border-white/10 bg-ink px-6 sm:px-8 py-4">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
