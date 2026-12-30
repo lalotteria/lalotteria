@@ -152,7 +152,7 @@ export default function PlayWheel({ categoryId, companyId, custom = false }: { c
     );
   }
 
-  const isRestricted = role === 'admin' || role === 'partner';
+  const isRestricted = !!role && role !== 'user'; // admin, commerciale e aziende non giocano
   const items = info.custom ? buildPrizeSlices(info.prizes ?? []) : buildSlices(info.companies);
   const owner = info.custom ? info.companies[0] : null;
 

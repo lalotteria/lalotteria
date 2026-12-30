@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import { API_URL } from '../lib/api';
 
 const inputClass =
@@ -86,6 +87,10 @@ export default function PartnerRequestForm() {
               <textarea name="message" rows={3} placeholder="Raccontaci della tua attività e del premio che vorresti offrire (facoltativo)" maxLength={1000} className={inputClass} />
               {/* honeypot anti-bot: invisibile alle persone */}
               <input name="hp" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
+              <label className="flex items-start gap-3 text-xs text-muted leading-relaxed cursor-pointer">
+                <input type="checkbox" name="privacy" required className="mt-0.5 h-4 w-4 shrink-0 accent-orange" />
+                <span>Ho letto l&apos;<Link href="/privacy" target="_blank" className="text-gold hover:underline">Informativa privacy</Link> e acconsento a essere ricontattato per la partnership. <b className="text-white/80">(obbligatorio)</b></span>
+              </label>
               {error && <p role="alert" className="text-sm text-orange">{error}</p>}
               <button
                 type="submit"

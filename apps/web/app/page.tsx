@@ -19,6 +19,7 @@ import {
   type Variants,
 } from 'framer-motion';
 import { API_URL, type Company } from '../lib/api';
+import { lockScroll, useFocusTrap } from '../lib/dialogA11y';
 import { categoryLabel, type CatalogCategory } from '../lib/catalog';
 import { AuthAside, ConsentFields, ProfileChooser } from './_auth/AuthPanels';
 import Wordmark from './_catalog/Wordmark';
@@ -157,12 +158,13 @@ export default function Home() {
   // con il pop-up aperto la pagina dietro non scorre; Esc chiude
   useEffect(() => {
     if (!showSignup) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAuthRef.current(); };
     window.addEventListener('keydown', onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+    return () => { unlock(); window.removeEventListener('keydown', onKey); };
   }, [showSignup]);
+  const authDialog = useRef<HTMLDivElement>(null);
+  useFocusTrap(authDialog, showSignup);
 
   const closeAuth = useCallback(() => {
     setShowSignup(false);
@@ -206,13 +208,6 @@ export default function Home() {
       setAuthLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (!showSignup) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAuth(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showSignup, closeAuth]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -637,6 +632,8 @@ header { animation: slideDown 0.6s ease-out; }
             className="fixed inset-0 z-[100] flex items-center justify-center p-3 md:p-6 bg-[#030a2e]/80 backdrop-blur-md"
           >
             <motion.div
+              ref={authDialog}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
               aria-label={authMode === 'register' ? 'Iscriviti' : 'Accedi'}
@@ -672,6 +669,7 @@ header { animation: slideDown 0.6s ease-out; }
                     <AnimatePresence>
                       {authError && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-orange mt-4">{authError}</motion.p>}
                     </AnimatePresence>
+                    <button type="button" onClick={() => { setAuthMode('register'); setAuthError(null); }} className="w-full text-center text-sm text-muted hover:text-gold transition mt-6">Non hai un account? Iscriviti</button>
                   </div>
                 ) : (
                   <>

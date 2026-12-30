@@ -60,7 +60,7 @@ export default function AppPage() {
   const handleAuthError = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
       clearSession();
-      router.replace('/?auth=login&expired=1');
+      router.replace(`/?auth=login&expired=1&next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
       return true;
     }
     return false;
@@ -70,7 +70,7 @@ export default function AppPage() {
     const token = getToken();
     const stored = localStorage.getItem('user');
     if (!token || !stored) {
-      router.replace('/?auth=login');
+      router.replace(`/?auth=login&next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
       return;
     }
     try {

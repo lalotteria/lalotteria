@@ -57,9 +57,14 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [uploading, setUploading] = useState<'logo' | 'cover' | null>(null);
+  // fotografia dei dati salvati: serve a capire se ci sono modifiche non salvate
+  const [base, setBase] = useState(() => JSON.stringify(form));
+  const [confirmClose, setConfirmClose] = useState(false);
+  const dirty = JSON.stringify(form) !== base;
+  const requestClose = () => { if (dirty && !saving) setConfirmClose(true); else onClose(); };
   const logoRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
-  const set = (k: string, v: string) => { setSaved(false); setForm((f) => ({ ...f, [k]: v })); };
+  const set = (k: string, v: string) => { setSaved(false); setConfirmClose(false); setForm((f) => ({ ...f, [k]: v })); };
 
   const upload = async (kind: 'logo' | 'cover', file?: File) => {
     if (!file) return;
@@ -68,8 +73,11 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
     try {
       const data = await prepareImage(file, kind);
       const r = await api<{ url: string }>('/partner/upload', { method: 'POST', body: JSON.stringify({ kind, data }) });
-      set(kind === 'logo' ? 'logo_url' : 'cover_url', r.url);
-      onSaved({ ...company, ...form, [kind === 'logo' ? 'logo_url' : 'cover_url']: r.url } as PartnerCompany);
+      // l'immagine è già salvata dal server: si aggiorna solo quella, le altre modifiche restano in bozza
+      const key = kind === 'logo' ? 'logo_url' : 'cover_url';
+      setForm((f) => ({ ...f, [key]: r.url }));
+      setBase((b) => JSON.stringify({ ...JSON.parse(b), [key]: r.url }));
+      onSaved({ ...company, [key]: r.url } as PartnerCompany);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Caricamento non riuscito');
     } finally { setUploading(null); }
@@ -83,6 +91,8 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
       for (const [k, v] of Object.entries(form)) if (k !== 'id') body[k] = v;
       const r = await api<{ company: PartnerCompany; skipped?: string[] }>('/partner/me', { method: 'PATCH', body: JSON.stringify(body) });
       onSaved(r.company);
+      setBase(JSON.stringify(form));
+      setConfirmClose(false);
       setSaved(true);
       if (r.skipped?.length) setError('Alcuni campi non sono ancora attivi sul database (migrazione 013).');
     } catch (err) {
@@ -93,14 +103,21 @@ export default function ProfileEditor({ open, onClose, company, onSaved }: { ope
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       label="Profilo azienda"
       className="max-w-3xl"
       footer={
         <div className="flex flex-wrap items-center justify-end gap-3">
           {error && <p role="alert" className="mr-auto text-sm text-orange">{error}</p>}
-          {saved && <span className="inline-flex items-center gap-1.5 text-sm text-green-400"><Check size={16} /> Salvato</span>}
-          <button type="button" onClick={onClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
+          {saved && !dirty && <span className="inline-flex items-center gap-1.5 text-sm text-green-400"><Check size={16} /> Salvato</span>}
+          {confirmClose && (
+            <span className="mr-auto inline-flex flex-wrap items-center gap-3 text-sm text-gold" role="alert">
+              Hai modifiche non salvate.
+              <button type="button" onClick={() => setConfirmClose(false)} className="font-bold underline">Continua a modificare</button>
+              <button type="button" onClick={onClose} className="font-bold underline text-orange">Chiudi senza salvare</button>
+            </span>
+          )}
+          <button type="button" onClick={requestClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
           <button type="submit" form="profile-form" disabled={saving} className="rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-7 py-2.5 btn-glow transition disabled:opacity-60 inline-flex items-center gap-2">
             {saving && <Loader2 size={16} className="animate-spin" />} Salva modifiche
           </button>

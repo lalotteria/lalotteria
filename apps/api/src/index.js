@@ -417,6 +417,8 @@ app.get('/spin/status', requireAuth, async (req, res) => {
 // POST /spin — 1 giro al giorno (reset mezzanotte UTC), si vince sempre.
 // La ruota atterra su un'azienda, poi esce un premio random (pesato) di quell'azienda.
 app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
+  // le ruote sono dei giocatori: admin e aziende partner non giocano (lo dice già l'interfaccia, qui lo si fa rispettare)
+  if (req.user.role && req.user.role !== 'user') return res.status(403).json({ error: 'Gli account admin e azienda non partecipano al gioco' });
   const userId = req.user.id;
   let requestedCompany = typeof req.body?.company_id === 'string' ? req.body.company_id : null;
   const requestedCategory = typeof req.body?.category_id === 'string' ? req.body.category_id : null;

@@ -30,6 +30,7 @@ export default function SearchBox({ companies, categories, autoFocus = false }: 
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    setOpen(false);
     if (q.trim()) router.push(`/aziende?q=${encodeURIComponent(q.trim())}`);
     else router.push('/aziende');
   };
@@ -44,6 +45,7 @@ export default function SearchBox({ companies, categories, autoFocus = false }: 
           autoFocus={autoFocus}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
           placeholder="Cerca un'azienda… (es. Nike, pizzeria, palestra)"
           aria-label="Cerca un'azienda"
           className="w-full rounded-full bg-navy-dark/70 backdrop-blur-xl border border-white/15 focus:border-gold/70 outline-none pl-14 pr-32 py-4 md:py-5 text-base md:text-lg placeholder:text-muted/70 transition shadow-[0_10px_40px_-15px_rgba(0,0,0,0.6)]"

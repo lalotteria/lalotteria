@@ -197,14 +197,16 @@ function RedeemBox({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState(() => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('redeem') || '').toUpperCase()));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // il codice arrivato dal QR si usa una volta: tolto dall'indirizzo, un aggiornamento non lo rimette
+  const clearParam = () => { try { const u = new URL(window.location.href); if (u.searchParams.has('redeem')) { u.searchParams.delete('redeem'); window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); } } catch { /* ignora */ } };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
+    if (!code.trim() || busy) return;
     setBusy(true); setMsg(null);
     try {
       const r = await api<{ prize: string | null; player: string | null }>('/partner/redeem', { method: 'POST', body: JSON.stringify({ code }) });
       setMsg({ ok: true, text: `Premio consegnato${r.player ? ` a ${r.player}` : ''}: ${r.prize ?? ''}` });
-      setCode(''); onDone();
+      setCode(''); clearParam(); onDone();
     } catch (err) { setMsg({ ok: false, text: err instanceof Error ? err.message : 'Errore' }); }
     finally { setBusy(false); }
   };
@@ -212,7 +214,7 @@ function RedeemBox({ onDone }: { onDone: () => void }) {
     <Card title="Convalida un premio">
       <p className="text-sm text-muted mb-3">Il cliente ti mostra il codice che ha vinto (o il QR: inquadralo col telefono e il codice compare qui). Conferma per segnare il premio come consegnato.</p>
       <form onSubmit={submit} className="flex gap-2">
-        <div className="relative flex-1"><ScanLine size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden /><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Codice premio" aria-label="Codice premio" className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-navy-dark/60 border border-white/10 outline-none focus:border-gold text-sm font-mono tracking-wide" /></div>
+        <div className="relative flex-1"><ScanLine size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden /><input value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setMsg(null); }} placeholder="Codice premio" aria-label="Codice premio" className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-navy-dark/60 border border-white/10 outline-none focus:border-gold text-sm font-mono tracking-wide" /></div>
         <button disabled={busy || !code.trim()} className="rounded-full bg-orange px-5 py-2.5 text-sm font-bold btn-glow transition disabled:opacity-50 inline-flex items-center gap-2">{busy ? <Loader2 size={15} className="animate-spin" /> : <BadgeCheck size={15} />} Convalida</button>
       </form>
       {msg && <p role="status" className={`text-sm mt-3 ${msg.ok ? 'text-green-400' : 'text-orange'}`}>{msg.text}</p>}
@@ -382,7 +384,7 @@ export default function PartnerPortal({ profileOpen, setProfileOpen, onCompany, 
   const missing = me.completeness.missing.map((k) => MISSING_LABEL[k]).filter(Boolean);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 overflow-x-clip">
       {/* Intestazione azienda */}
       <section className="glass rounded-3xl overflow-hidden">
         <div className="h-32 md:h-44" style={{ background: c.cover_url ? `center / cover no-repeat url(${mediaSrc(c.cover_url)})` : 'linear-gradient(135deg, rgba(255,192,28,0.25), rgba(251,98,31,0.08))' }} />

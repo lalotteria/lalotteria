@@ -31,7 +31,8 @@ function Catalog() {
   }, []);
 
   const setParam = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString());
+    // si parte dall'indirizzo di adesso (non da una copia vecchia): niente filtri sovrascritti da una digitazione in ritardo
+    const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(patch)) {
       if (v) next.set(k, v); else next.delete(k);
     }
@@ -41,10 +42,17 @@ function Catalog() {
 
   // ricerca live: aggiorna l'URL dopo una breve pausa e traccia la ricerca
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPushed = useRef(q);
+  const stopTyping = () => { if (typingTimer.current) { clearTimeout(typingTimer.current); typingTimer.current = null; } };
+  // se l'indirizzo cambia da fuori (indietro/avanti, ricerca dall'intestazione) il campo lo segue
+  useEffect(() => { if (q !== lastPushed.current) { lastPushed.current = q; setText(q); } }, [q]);
+  useEffect(() => stopTyping, []);
+  const clearSearch = () => { stopTyping(); lastPushed.current = ''; setText(''); setParam({ q: null }); };
   const onType = (value: string) => {
     setText(value);
-    if (typingTimer.current) clearTimeout(typingTimer.current);
+    stopTyping();
     typingTimer.current = setTimeout(() => {
+      lastPushed.current = value.trim();
       setParam({ q: value.trim() || null });
       if (value.trim().length >= 2) track('search', undefined, { q: value.trim().slice(0, 80) });
     }, 350);
@@ -91,7 +99,7 @@ function Catalog() {
           style={{ paddingLeft: '3.25rem' }}
         />
         {text && (
-          <button aria-label="Cancella ricerca" onClick={() => { setText(''); setParam({ q: null }); }} className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-muted hover:text-white hover:bg-white/10 transition"><X size={18} /></button>
+          <button aria-label="Cancella ricerca" onClick={clearSearch} className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-muted hover:text-white hover:bg-white/10 transition"><X size={18} /></button>
         )}
       </div>
 
@@ -128,7 +136,7 @@ function Catalog() {
         <div className="glass rounded-3xl p-10 text-center max-w-md mx-auto mt-10">
           <p className="font-baloo font-bold text-2xl mb-2">Nessuna azienda trovata</p>
           <p className="text-sm text-muted mb-5">Prova con un altro nome o torna a tutte le aziende.</p>
-          <button onClick={() => { setText(''); router.replace('/aziende'); }} className="rounded-full bg-orange px-6 py-2.5 font-bold btn-glow transition">Mostra tutte</button>
+          <button onClick={() => { stopTyping(); lastPushed.current = ''; setText(''); router.replace('/aziende'); }} className="rounded-full bg-orange px-6 py-2.5 font-bold btn-glow transition">Mostra tutte</button>
         </div>
       ) : (
         <>

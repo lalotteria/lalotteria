@@ -5,6 +5,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { Check, Copy, X } from 'lucide-react';
 import { copyText } from '../../../lib/api';
+import { isTopDialog, lockScroll, useFocusTrap } from '../../../lib/dialogA11y';
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -39,16 +40,17 @@ export default function Modal({
     if (!open) return;
     const trigger = document.activeElement as HTMLElement | null;
     panel.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
+    // Esc chiude solo il pop-up più in alto
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && isTopDialog(panel.current)) onCloseRef.current(); };
     window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
     return () => {
       window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
+      unlock();
       trigger?.focus?.();
     };
   }, [open]);
+  useFocusTrap(panel, open);
 
   if (!mounted) return null;
 

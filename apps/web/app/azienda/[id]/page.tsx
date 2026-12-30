@@ -150,7 +150,7 @@ export default function CompanyPage() {
               <div className="rounded-3xl p-6 md:p-8 text-center border border-gold/50 bg-gradient-to-br from-gold/15 to-orange/10">
                 <p className="inline-flex items-center gap-1.5 text-xs font-bold text-gold mb-2"><Sparkles size={14} aria-hidden /> Ruota personalizzata</p>
                 <p className="font-baloo font-bold text-2xl mb-2">La ruota di {company.name}</p>
-                <p className="text-sm text-muted mb-5">Gira solo la sua ruota: vinci uno dei suoi premi, scelto tra quelli qui accanto.</p>
+                <p className="text-sm text-muted mb-5">Gira solo la sua ruota: vinci uno dei suoi premi.</p>
                 <button
                   onClick={playCustom}
                   disabled={!canPlay}

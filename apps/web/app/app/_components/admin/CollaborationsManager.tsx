@@ -129,12 +129,17 @@ function Editor({ companyId, onClose, onSaved, onError }: { companyId: string; o
   const [paste, setPaste] = useState('');
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
   const [seed, setSeed] = useState(0);
+  // modifiche non salvate: si confronta con la fotografia presa all'ultimo caricamento/salvataggio
+  const [base, setBase] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const dirty = !!rule && base !== null && JSON.stringify({ rule, sp }) !== base;
+  const requestClose = () => { if (dirty && !saving) setConfirmClose(true); else onClose(); };
 
   const load = async () => {
     try {
       const r = await api<Detail>(`/admin/collaborations/${companyId}`);
-      setD(r); setRule(r.rule);
-      setSp({ start: r.sponsor.start || '', end: r.sponsor.end || '', fee: r.sponsor.fee != null ? String(r.sponsor.fee) : '' });
+      const nsp = { start: r.sponsor.start || '', end: r.sponsor.end || '', fee: r.sponsor.fee != null ? String(r.sponsor.fee) : '' };
+      setD(r); setRule(r.rule); setSp(nsp); setBase(JSON.stringify({ rule: r.rule, sp: nsp })); setConfirmClose(false);
     } catch (e) { setErr((e as Error).message); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,8 +180,15 @@ function Editor({ companyId, onClose, onSaved, onError }: { companyId: string; o
   const footer = (
     <div className="flex flex-wrap items-center justify-end gap-3">
       {err && <p role="alert" className="mr-auto text-sm text-orange">{err}</p>}
-      {saved && !err && <span className="text-sm text-green-400">Salvato</span>}
-      <button type="button" onClick={onClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
+      {saved && !err && !dirty && <span className="text-sm text-green-400">Salvato</span>}
+      {confirmClose && (
+        <span className="mr-auto inline-flex flex-wrap items-center gap-3 text-sm text-gold" role="alert">
+          Hai modifiche non salvate.
+          <button type="button" onClick={() => setConfirmClose(false)} className="font-bold underline">Continua a modificare</button>
+          <button type="button" onClick={onClose} className="font-bold underline text-orange">Chiudi senza salvare</button>
+        </span>
+      )}
+      <button type="button" onClick={requestClose} className="rounded-full px-5 py-2.5 text-sm font-semibold text-muted hover:text-white transition">Chiudi</button>
       <button type="button" onClick={save} disabled={saving || !rule} className="rounded-full bg-gradient-to-r from-orange to-gold text-navy-dark font-bold px-7 py-2.5 btn-glow transition disabled:opacity-60 inline-flex items-center gap-2">
         {saving && <Loader2 size={16} className="animate-spin" />} Salva accordo
       </button>
@@ -184,7 +196,7 @@ function Editor({ companyId, onClose, onSaved, onError }: { companyId: string; o
   );
 
   return (
-    <Modal open onClose={onClose} label="Collaborazione" className="max-w-3xl" footer={footer}>
+    <Modal open onClose={requestClose} label="Collaborazione" className="max-w-3xl" footer={footer}>
       {!d || !rule ? <div className="h-60 rounded-2xl bg-white/5 animate-pulse" /> : (
         <div className="space-y-8">
           <div className="pr-12">

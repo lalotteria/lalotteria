@@ -244,9 +244,12 @@ export async function seedDemo(supabase) {
   // 6b. collaborazione: regole dei codici decise dall'admin (se la migrazione 015 non c'è ancora, si salta)
   const fit = byName['Fit Club Adriatico'];
   const RULE = { code_style: 'random', code_length: 8, code_group: 4, serial_pad: 5, serial_next: 1, ttl_days: 30, coupon_mode: 'none', fixed_coupon: null, notes: null };
+  // Ruota personalizzata (pacchetto a pagamento): ce l'hanno 56 e le aziende in vetrina / più visibili; le altre restano nella ruota generica
+  const WITH_WHEEL = { 'Cinquantasei 56': 300, 'Pizzeria Da Gennaro': 500, 'Fit Club Adriatico': 300, 'Caffè del Corso': 300, 'Trattoria Il Ponte': 300 };
   const collabRows = [
-    { ...RULE, company_id: partnerCompany.id, contract_type: 'collaborazione', code_prefix: 'C56', coupon_mode: 'fixed', fixed_coupon: 'CINQUANTASEI10', notes: 'Accordo demo firmato: codice sconto in negozio e online' },
-    ...(fit ? [{ ...RULE, company_id: fit.id, contract_type: 'sponsor', code_prefix: 'FIT', code_style: 'sequential', ttl_days: 45, custom_wheel: true, custom_wheel_fee: 150 }] : []),
+    { ...RULE, company_id: partnerCompany.id, contract_type: 'collaborazione', code_prefix: 'C56', coupon_mode: 'fixed', fixed_coupon: 'CINQUANTASEI10', notes: 'Accordo demo firmato: codice sconto in negozio e online', custom_wheel: true, custom_wheel_fee: WITH_WHEEL['Cinquantasei 56'] },
+    ...(fit ? [{ ...RULE, company_id: fit.id, contract_type: 'sponsor', code_prefix: 'FIT', code_style: 'sequential', ttl_days: 45, custom_wheel: true, custom_wheel_fee: WITH_WHEEL['Fit Club Adriatico'] }] : []),
+    ...['Pizzeria Da Gennaro', 'Caffè del Corso', 'Trattoria Il Ponte'].filter((n) => byName[n]).map((n, i) => ({ ...RULE, company_id: byName[n].id, contract_type: 'sponsor', code_prefix: ['PDG', 'CDC', 'TIP'][i], code_style: 'sequential', custom_wheel: true, custom_wheel_fee: WITH_WHEEL[n] })),
   ];
   let collabRes = await supabase.from('collaborations').insert(collabRows);
   if (collabRes.error && /custom_wheel/i.test(collabRes.error.message || '')) {
