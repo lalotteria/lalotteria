@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, Store, Tag } from 'lucide-react';
+import { Search, Store } from 'lucide-react';
+import { Tag } from './Icons';
 import type { Company } from '../../lib/api';
 import { companyMatches, norm, type CatalogCategory } from '../../lib/catalog';
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { ExternalLink, Gift } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
+import { Gift } from '../../_catalog/Icons';
 import { copyText, formatDate, type UserPremio } from '../../../lib/api';
 import { CopyButton } from './Modal';
 import QrCode from './QrCode';

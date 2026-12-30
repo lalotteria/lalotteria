@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, Gift, Send, Share2 } from 'lucide-react';
+import { Check, Copy, Send, Share2 } from 'lucide-react';
+import { Gift } from './Icons';
 import { api, copyText } from '../../lib/api';
 import { track } from '../../lib/catalog';
 

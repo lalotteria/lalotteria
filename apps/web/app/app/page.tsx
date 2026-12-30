@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Building2, Gift, LogOut, Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
+import { Building2, LogOut, Volume2, VolumeX, RotateCcw, Settings } from 'lucide-react';
+import { Gift } from '../_catalog/Icons';
 import {
   api,
   ApiError,

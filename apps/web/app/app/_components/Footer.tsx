@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Trophy, Flame, Zap } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { Trophy, Flame, Zap } from '../../_catalog/Icons';
 import { ease } from './Modal';
 
 interface LeaderboardEntry {

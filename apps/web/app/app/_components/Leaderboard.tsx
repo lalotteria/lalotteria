@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Trophy } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { Trophy } from '../../_catalog/Icons';
 import { api, type LeaderboardEntry, type LeaderboardType } from '../../../lib/api';
 import { ease } from './Modal';
 

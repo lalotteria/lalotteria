@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, AtSign, Sparkles, Clock, ExternalLink, Gift, Globe, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { ArrowLeft, AtSign, Clock, ExternalLink, Globe, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { Gift } from '../../_catalog/Icons';
 import { api, ApiError, companyColor, getToken, type CategoryRef, type Company } from '../../../lib/api';
 import { track } from '../../../lib/catalog';
 import PageShell from '../../_catalog/PageShell';
@@ -148,7 +149,6 @@ export default function CompanyPage() {
           <aside className="md:sticky md:top-24 space-y-4">
             {company.custom_wheel && (
               <div className="rounded-3xl p-6 md:p-8 text-center border border-gold/50 bg-gradient-to-br from-gold/15 to-orange/10">
-                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-gold mb-2"><Sparkles size={14} aria-hidden /> Ruota personalizzata</p>
                 <p className="font-baloo font-bold text-2xl mb-2">La ruota di {company.name}</p>
                 <p className="text-sm text-muted mb-5">Gira solo la sua ruota: vinci uno dei suoi premi.</p>
                 <button

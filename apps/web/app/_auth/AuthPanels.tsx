@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Gift, Loader2, ShieldCheck, Store, Ticket, User, Users } from 'lucide-react';
+import { ArrowRight, Loader2, ShieldCheck, Store, User, Users } from 'lucide-react';
+import { Gift, Ticket } from '../_catalog/Icons';
 import Wordmark from '../_catalog/Wordmark';
 
 export type AsideMode = 'register' | 'login' | 'demo' | 'admin' | 'otp';

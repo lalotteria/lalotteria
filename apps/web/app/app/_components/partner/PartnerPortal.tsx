@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Check, Copy, Lock, Sparkles, Download, Eye, ExternalLink, Gift, Loader2, Mail, MousePointerClick, Pencil, Phone, ScanLine, Search, Users } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Lock, Download, Eye, ExternalLink, Loader2, Mail, MousePointerClick, Pencil, Phone, ScanLine, Search, Users } from 'lucide-react';
+import { Sparkles, Gift } from '../../../_catalog/Icons';
 import { api, copyText, formatDate } from '../../../../lib/api';
 import Modal from '../Modal';
 import ProfileEditor, { mediaSrc, type PartnerCompany } from './ProfileEditor';

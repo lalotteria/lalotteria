@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Loader2, Trophy } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { Trophy } from '../../_catalog/Icons';
 import PageShell from '../../_catalog/PageShell';
 import { api, ApiError } from '../../../lib/api';
 
@@ -68,7 +69,7 @@ export default function DrawPage() {
         ) : (
           <div className={`glass rounded-3xl p-8 border border-gold/40 ${reveal ? 'animate-pulse' : ''}`}>
             <Trophy size={48} className="mx-auto text-gold mb-3" />
-            <p className="text-sm uppercase tracking-widest text-muted">Il vincitore è</p>
+            <p className="text-sm text-muted">Il vincitore è</p>
             <p className="font-baloo font-bold text-5xl text-gold my-2">{d.winner}</p>
             <p className="text-sm text-muted">Estratto tra {d.tickets} biglietti{d.drawn_at ? ` il ${new Date(d.drawn_at).toLocaleDateString('it-IT')}` : ''}.</p>
           </div>

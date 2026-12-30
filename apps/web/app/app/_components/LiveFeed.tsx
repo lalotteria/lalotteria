@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, Zap } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { Zap } from '../../_catalog/Icons';
 import { api } from '../../../lib/api';
 import { ease } from './Modal';
 

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { AtSign, Globe, Gift } from 'lucide-react';
+import { AtSign, Globe } from 'lucide-react';
+import { Gift } from '../../_catalog/Icons';
 import { companyColor, type Company } from '../../../lib/api';
 import Modal from './Modal';
 

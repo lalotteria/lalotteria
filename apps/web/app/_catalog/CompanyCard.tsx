@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Gift, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { Gift, Ruota } from './Icons';
 import { companyColor, type Company } from '../../lib/api';
 
 export function CompanyLogo({ company, index = 0, size = 56 }: { company: Company; index?: number; size?: number }) {
@@ -31,13 +32,13 @@ export default function CompanyCard({ company, index = 0, categoryName }: { comp
             : `linear-gradient(135deg, ${color}55, ${color}11)`,
         }}
       >
-        {company.custom_wheel && <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-navy/85 text-gold text-[11px] font-bold px-2.5 py-1 backdrop-blur-sm"><Sparkles size={12} aria-hidden /> Ruota tutta sua</span>}
+        {company.custom_wheel && <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-navy/85 text-gold text-[11px] font-bold px-2.5 py-1 backdrop-blur-sm"><Ruota size={14} /> Ruota tutta sua</span>}
         <div className="absolute -bottom-7 left-5 ring-4 ring-navy rounded-2xl">
           <CompanyLogo company={company} index={index} />
         </div>
       </div>
       <div className="pt-10 px-5 pb-5 flex flex-col flex-1">
-        {categoryName && <p className="text-xs font-semibold uppercase tracking-wider text-gold mb-1">{categoryName}</p>}
+        {categoryName && <p className="text-xs text-muted mb-1">{categoryName}</p>}
         <h3 className="font-baloo font-bold text-xl leading-tight mb-2">{company.name}</h3>
         <p className="text-sm text-muted line-clamp-2 mb-4">
           {company.partner_tagline || company.description || 'Scopri i premi in palio con questa azienda.'}

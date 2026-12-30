@@ -1,6 +1,7 @@
-import { Baby, Briefcase, Car, Dumbbell, House, PawPrint, Plane, Shirt, Smartphone, Sparkles, Tag, Utensils, type LucideProps } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { Baby, Briefcase, Car, Dumbbell, House, PawPrint, Plane, Shirt, Smartphone, Sparkles, Tag, Utensils, type IconProps } from './Icons';
 
-const ICONS: Record<string, React.ComponentType<LucideProps>> = {
+const ICONS: Record<string, ComponentType<IconProps>> = {
   dumbbell: Dumbbell,
   smartphone: Smartphone,
   shirt: Shirt,
@@ -16,7 +17,7 @@ const ICONS: Record<string, React.ComponentType<LucideProps>> = {
 
 export const CATEGORY_ICON_KEYS = Object.keys(ICONS);
 
-export default function CategoryIcon({ icon, ...props }: { icon?: string | null } & LucideProps) {
+export default function CategoryIcon({ icon, ...props }: { icon?: string | null } & IconProps) {
   const Icon = (icon && ICONS[icon]) || Tag;
-  return <Icon aria-hidden {...props} />;
+  return <Icon {...props} />;
 }

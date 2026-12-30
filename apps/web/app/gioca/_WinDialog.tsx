@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { CalendarClock, ExternalLink, Gift, MapPin, ScanLine, Sparkles, Ticket } from 'lucide-react';
+import { CalendarClock, ExternalLink, MapPin, ScanLine } from 'lucide-react';
+import { Gift, Sparkles, Ticket } from '../_catalog/Icons';
 import ShareReferral from '../_catalog/ShareReferral';
 import Modal, { CopyButton, ease } from '../app/_components/Modal';
 import { copyText, formatDate, type SpinLoss, type SpinResult } from '../../lib/api';
@@ -80,7 +81,7 @@ export default function WinDialog({ open, onClose, win, loss, shareKey, logo }: 
 
             {/* biglietto con il codice */}
             <div className="relative mt-4 w-full max-w-sm rounded-2xl border border-dashed border-gold/60 bg-[#0a1540]/85 px-4 py-3 backdrop-blur">
-              <p className="text-[11px] uppercase tracking-[0.2em] text-muted mb-1.5">Il tuo codice</p>
+              <p className="text-xs text-muted mb-1.5">Il tuo codice</p>
               <CopyButton text={win.code} className="w-full justify-between text-xl" />
               <div className="mt-3 flex items-center gap-3 text-left">
                 <QrCode code={win.code} size={64} className="shrink-0" />

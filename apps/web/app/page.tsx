@@ -9,7 +9,8 @@ import PublicHeader from './_catalog/PublicHeader';
 import SearchBox from './_catalog/SearchBox';
 import CompanyCard from './_catalog/CompanyCard';
 import CategoryIcon from './_catalog/CategoryIcon';
-import { ChevronLeft, ChevronRight, ChevronDown, Eye, EyeOff, Loader2, Zap, ShieldCheck, Users, Trophy, Handshake, Star, ArrowRight, Gift } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Eye, EyeOff, Loader2, ShieldCheck, Users, Handshake, ArrowRight } from 'lucide-react';
+import { Zap, Trophy, Star, Gift } from './_catalog/Icons';
 import {
   motion,
   AnimatePresence,
