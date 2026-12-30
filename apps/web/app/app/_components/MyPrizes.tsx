@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ExternalLink, Gift } from 'lucide-react';
 import { copyText, formatDate, type UserPremio } from '../../../lib/api';
 import { CopyButton } from './Modal';
+import QrCode from './QrCode';
 
 type Status = 'disponibile' | 'usato' | 'scaduto';
 const statusOf = (p: UserPremio): Status =>
@@ -37,7 +38,7 @@ export default function MyPrizes({
 
   const openCode = (p: UserPremio) => {
     // La copia parte prima di aprire la nuova tab, finché la pagina ha ancora il focus
-    void copyText(p.code);
+    void copyText(p.coupon_code || p.code);
     if (p.company.website) window.open(p.company.website, '_blank', 'noopener,noreferrer');
   };
 
@@ -69,6 +70,18 @@ export default function MyPrizes({
             </div>
 
             <CopyButton text={p.code} className="w-full justify-between mb-3" />
+            {p.coupon_code && (
+              <div className="mb-3">
+                <p className="text-xs text-muted mb-1.5">Codice sconto da usare nel negozio</p>
+                <CopyButton text={p.coupon_code} className="w-full justify-between" />
+              </div>
+            )}
+            {status === 'disponibile' && (
+              <details className="mb-3 group">
+                <summary className="cursor-pointer text-xs font-semibold text-gold hover:underline">Mostra il QR da far scansionare</summary>
+                <div className="mt-3 flex justify-center"><QrCode code={p.code} size={140} /></div>
+              </details>
+            )}
 
             <dl className="grid grid-cols-2 gap-2 text-xs text-muted mb-4">
               <div><dt className="inline">Vinto il </dt><dd className="inline text-white">{formatDate(p.won_at)}</dd></div>

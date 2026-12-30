@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import Overview, { type Issue } from './Overview';
 import SitePreview from './SitePreview';
 import CompanyCRM from './CompanyCRM';
+import CollaborationsManager from './CollaborationsManager';
 import CompaniesPrizesManager from './CompaniesPrizesManager';
 import DiscountCodesManager from './DiscountCodesManager';
 import PartnerRequestsManager from './PartnerRequestsManager';
@@ -27,6 +28,7 @@ const ALL_SECTIONS: Section[] = [
   { id: 'overview', label: 'Panoramica', icon: LayoutDashboard, subs: [] },
   { id: 'companies', label: 'Aziende', icon: Building2, subs: [
     { id: 'crm', label: 'Schede sponsor', render: (e, go, focusId) => <CompanyCRM key={focusId || 'none'} onError={e} onOpenPrizes={() => go('companies', 'list')} focusId={focusId} /> },
+    { id: 'collab', label: 'Collaborazioni', render: (e) => <CollaborationsManager onError={e} /> },
     { id: 'list', label: 'Dati, premi e ruota', render: (e) => <CompaniesPrizesManager onError={e} /> },
     { id: 'categories', label: 'Categorie', render: (e) => <CategoriesManager onError={e} /> },
   ] },

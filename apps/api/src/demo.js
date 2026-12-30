@@ -113,7 +113,7 @@ const fakeBirth = () => `${rnd(1964, 2005)}-${String(rnd(1, 12)).padStart(2, '0'
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 const isoDaysAgo = (d, hour = 12) => { const t = new Date(Date.now() - d * 86400000); t.setUTCHours(hour, Math.floor(Math.random() * 60), 0, 0); return t.toISOString(); };
 // inserisce scartando le colonne opzionali che il database non ha ancora (migrazione 013 non eseguita)
-const OPTIONAL_COLS = ['city', 'birth_date', 'partner_contact_consent', 'consent_at', 'redeemed_at', 'phone'];
+const OPTIONAL_COLS = ['city', 'birth_date', 'partner_contact_consent', 'consent_at', 'redeemed_at', 'phone', 'coupon_code'];
 const insertLoose = async (supabase, table, rows) => {
   let res = await supabase.from(table).insert(rows).select();
   if (res.error && /column|schema cache/i.test(res.error.message || '')) {
@@ -241,6 +241,16 @@ export async function seedDemo(supabase) {
     { company_id: partnerCompany.id, code: 'SALDI-IN-NEGOZIO', validation_method: 'manual', discount_type: 'percentage', discount_value: 15, max_uses: 20, used_count: 20, is_active: true, valid_until: day(-5) },
   ]), 'codici sconto demo');
 
+  // 6b. collaborazione: regole dei codici decise dall'admin (se la migrazione 015 non c'è ancora, si salta)
+  const fit = byName['Fit Club Adriatico'];
+  const RULE = { code_style: 'random', code_length: 8, code_group: 4, serial_pad: 5, serial_next: 1, ttl_days: 30, coupon_mode: 'none', fixed_coupon: null, notes: null };
+  const collabRows = [
+    { ...RULE, company_id: partnerCompany.id, contract_type: 'collaborazione', code_prefix: 'C56', coupon_mode: 'fixed', fixed_coupon: 'CINQUANTASEI10', notes: 'Accordo demo firmato: codice sconto in negozio e online' },
+    ...(fit ? [{ ...RULE, company_id: fit.id, contract_type: 'sponsor', code_prefix: 'FIT', code_style: 'sequential', ttl_days: 45 }] : []),
+  ];
+  const collabRes = await supabase.from('collaborations').insert(collabRows);
+  if (collabRes.error && !/collaborations|schema cache/i.test(collabRes.error.message || '')) throw new Error(`collaborazioni demo: ${collabRes.error.message}`);
+
   // 7. utenti: i 4 profili + utenti che giocano
   const profileRows = Object.entries(DEMO_PROFILES).map(([key, p]) => ({
     email: p.email, nome: p.nome, cognome: p.cognome, role: p.role, password_hash: hash, is_demo: true, is_active: true,
@@ -276,7 +286,7 @@ export async function seedDemo(supabase) {
       const p = ownPrizes[rnd(0, ownPrizes.length - 1)];
       const used = rnd(0, 100) < 38;
       const when = isoDaysAgo(rnd(0, 13), rnd(9, 21));
-      wins.push({ user_id: u.id, prize_id: p.id, company_id: partnerCompany.id, code: code(), won_at: when, expires_at: new Date(Date.now() + 25 * 86400000).toISOString(), used, redeemed_at: used ? new Date(Date.parse(when) + rnd(1, 5) * 86400000 > Date.now() ? Date.now() : Date.parse(when) + rnd(1, 5) * 86400000).toISOString() : null });
+      wins.push({ user_id: u.id, prize_id: p.id, company_id: partnerCompany.id, code: (() => { const c = code().slice(5); return `C56-${c.slice(0, 4)}-${c.slice(4)}`; })(), coupon_code: 'CINQUANTASEI10', won_at: when, expires_at: new Date(Date.now() + 25 * 86400000).toISOString(), used, redeemed_at: used ? new Date(Date.parse(when) + rnd(1, 5) * 86400000 > Date.now() ? Date.now() : Date.parse(when) + rnd(1, 5) * 86400000).toISOString() : null });
     }
   });
   for (const part of chunk(wins, 100)) must(await insertLoose(supabase, 'user_premi', part), 'vincite demo');

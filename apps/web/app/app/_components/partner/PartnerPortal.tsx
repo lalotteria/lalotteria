@@ -41,6 +41,28 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'text-gold' }: { icon: Reac
 }
 
 // ---------- codici sconto + convalida ----------
+type Collab = { configured: boolean; contract_type: string; example: string; ttl_days: number; coupon_mode: 'none' | 'fixed' | 'list'; fixed_coupon: string | null; coupons_free: number | null; start: string | null; end: string | null };
+const COLLAB_LABEL: Record<string, string> = { apparizione: 'Apparizione', collaborazione: 'Collaborazione', sponsor: 'Sponsor', scambio: 'Scambio merce' };
+
+// il tuo accordo: solo lettura, le regole dei codici le gestisce La Lotteria
+function CollabInfo() {
+  const [c, setC] = useState<Collab | null>(null);
+  useEffect(() => { api<Collab>('/partner/collaboration').then(setC).catch(() => setC(null)); }, []);
+  if (!c) return null;
+  return (
+    <Card title="Il tuo accordo">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">
+        <div><dt className="text-xs text-muted">Tipo</dt><dd className="font-semibold">{COLLAB_LABEL[c.contract_type] ?? c.contract_type}</dd></div>
+        <div><dt className="text-xs text-muted">Validità premi</dt><dd className="font-semibold">{c.ttl_days} giorni</dd></div>
+        <div><dt className="text-xs text-muted">Formato codici</dt><dd className="font-mono font-bold text-gold">{c.example}</dd></div>
+        <div><dt className="text-xs text-muted">Codice sconto</dt><dd className="font-semibold">{c.coupon_mode === 'fixed' ? <span className="font-mono text-gold">{c.fixed_coupon}</span> : c.coupon_mode === 'list' ? `elenco (${c.coupons_free ?? 0} liberi)` : 'nessuno'}</dd></div>
+        {(c.start || c.end) && <div className="col-span-2"><dt className="text-xs text-muted">Periodo</dt><dd className="font-semibold">{c.start ? formatDate(c.start) : '—'} → {c.end ? formatDate(c.end) : 'senza scadenza'}</dd></div>}
+      </dl>
+      <p className="text-xs text-muted mt-3">Le regole dei codici sono definite con La Lotteria alla firma dell&apos;accordo. Per cambiarle, contattaci.</p>
+    </Card>
+  );
+}
+
 function CodesPanel() {
   const [codes, setCodes] = useState<Code[] | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -82,7 +104,7 @@ function CodesPanel() {
 }
 
 function RedeemBox({ onDone }: { onDone: () => void }) {
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('redeem') || '').toUpperCase()));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const submit = async (e: React.FormEvent) => {
@@ -98,7 +120,7 @@ function RedeemBox({ onDone }: { onDone: () => void }) {
   };
   return (
     <Card title="Convalida un premio">
-      <p className="text-sm text-muted mb-3">Il cliente ti mostra il codice che ha vinto: inseriscilo qui per segnare il premio come consegnato.</p>
+      <p className="text-sm text-muted mb-3">Il cliente ti mostra il codice che ha vinto (o il QR: inquadralo col telefono e il codice compare qui). Conferma per segnare il premio come consegnato.</p>
       <form onSubmit={submit} className="flex gap-2">
         <div className="relative flex-1"><ScanLine size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden /><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Codice premio" aria-label="Codice premio" className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-navy-dark/60 border border-white/10 outline-none focus:border-gold text-sm font-mono tracking-wide" /></div>
         <button disabled={busy || !code.trim()} className="rounded-full bg-orange px-5 py-2.5 text-sm font-bold btn-glow transition disabled:opacity-50 inline-flex items-center gap-2">{busy ? <Loader2 size={15} className="animate-spin" /> : <BadgeCheck size={15} />} Convalida</button>
@@ -303,7 +325,7 @@ export default function PartnerPortal({ profileOpen, setProfileOpen, onCompany, 
           <p className="text-muted text-center text-sm mb-6">Così la vedono i giocatori: ogni giro vince sempre un premio di una delle aziende della ruota.</p>
           {wheelSlot}
         </section>
-        <div className="space-y-6"><CodesPanel /><RedeemBox onDone={loadWinners} /></div>
+        <div className="space-y-6"><RedeemBox onDone={loadWinners} /><CollabInfo /><CodesPanel /></div>
       </div>
 
       <Numbers data={overview} />

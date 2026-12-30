@@ -274,6 +274,90 @@ const generateCode = () => {
   return `LOT-${chars.slice(0, 4)}-${chars.slice(4)}`;
 };
 
+// ========== COLLABORAZIONE: regole dei codici premio (le decide solo l'admin) ==========
+const COLLAB_TYPES = ['apparizione', 'collaborazione', 'sponsor', 'scambio'];
+const COLLAB_DEFAULT = {
+  contract_type: 'collaborazione', code_prefix: 'LOT', code_style: 'random', code_length: 8, code_group: 4,
+  serial_pad: 5, serial_next: 1, ttl_days: PRIZE_TTL_DAYS, coupon_mode: 'none', fixed_coupon: null, notes: null,
+};
+const cleanPrefix = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+
+// Stesso schema dell'anteprima mostrata in admin: PREFISSO-CORPO (casuale a gruppi, oppure seriale con zeri)
+const buildCode = (rule, serial) => {
+  const prefix = cleanPrefix(rule.code_prefix) || 'LOT';
+  let body;
+  if (rule.code_style === 'sequential') {
+    body = String(serial ?? rule.serial_next ?? 1).padStart(rule.serial_pad || 5, '0');
+  } else {
+    const bytes = crypto.randomBytes(rule.code_length || 8);
+    const chars = Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]);
+    const g = rule.code_group || 0;
+    if (!g) body = chars.join('');
+    else {
+      const parts = [];
+      for (let i = 0; i < chars.length; i += g) parts.push(chars.slice(i, i + g).join(''));
+      body = parts.join('-');
+    }
+  }
+  return `${prefix}-${body}`;
+};
+
+const loadCollab = async (companyId) => {
+  try {
+    const { data, error } = await supabase.from('collaborations').select('*').eq('company_id', companyId).maybeSingle();
+    if (error || !data) return { ...COLLAB_DEFAULT, exists: false };
+    return { ...COLLAB_DEFAULT, ...data, exists: true };
+  } catch { return { ...COLLAB_DEFAULT, exists: false }; }
+};
+
+// prende il prossimo numero di serie in modo sicuro anche con più giocate contemporanee
+const takeSerial = async (companyId, rule) => {
+  if (!rule.exists) return null;
+  for (let i = 0; i < 8; i++) {
+    const { data: cur } = await supabase.from('collaborations').select('serial_next').eq('company_id', companyId).maybeSingle();
+    const n = Number(cur?.serial_next ?? rule.serial_next ?? 1);
+    const { data: upd } = await supabase.from('collaborations').update({ serial_next: n + 1 }).eq('company_id', companyId).eq('serial_next', n).select('serial_next');
+    if (upd?.length) return n;
+  }
+  return null;
+};
+
+// assegna alla vincita un codice sconto dall'elenco caricato dall'admin
+const claimCoupon = async (companyId, winId) => {
+  for (let i = 0; i < 4; i++) {
+    const { data: free } = await supabase.from('collaboration_coupons').select('id, code').eq('company_id', companyId).is('assigned_win_id', null).limit(1);
+    if (!free?.length) return null;
+    const { data: got } = await supabase.from('collaboration_coupons').update({ assigned_win_id: winId, assigned_at: new Date().toISOString() }).eq('id', free[0].id).is('assigned_win_id', null).select('code');
+    if (got?.length) return got[0].code;
+  }
+  return null;
+};
+
+// crea la riga del premio vinto con codice di convalida unico e (se previsto) codice sconto
+const issueWin = async ({ userId, prize, companyId }) => {
+  const rule = await loadCollab(companyId);
+  const expiresAt = new Date(Date.now() + (rule.ttl_days || PRIZE_TTL_DAYS) * 86400000).toISOString();
+  const cols = 'id, code, won_at, expires_at, coupon_code';
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const serial = rule.code_style === 'sequential' ? await takeSerial(companyId, rule) : null;
+    const base = { user_id: userId, prize_id: prize.id, company_id: companyId, code: buildCode(rule, serial), expires_at: expiresAt };
+    if (rule.coupon_mode === 'fixed' && rule.fixed_coupon) base.coupon_code = rule.fixed_coupon;
+    let r = await supabase.from('user_premi').insert([base]).select(cols).single();
+    if (r.error && isMissingColumn(r.error)) {
+      const { coupon_code, ...rest } = base;
+      r = await supabase.from('user_premi').insert([rest]).select('id, code, won_at, expires_at').single();
+    }
+    if (r.error) { if (r.error.code === '23505') continue; throw r.error; }
+    const row = r.data;
+    if (rule.coupon_mode === 'list') {
+      const c = await claimCoupon(companyId, row.id);
+      if (c) { await supabase.from('user_premi').update({ coupon_code: c }).eq('id', row.id); row.coupon_code = c; }
+    }
+    return { row, rule };
+  }
+  throw new Error('Impossibile generare il codice');
+};
+
 const pickWeighted = (items) => {
   const total = items.reduce((s, p) => s + (p.weight || 1), 0);
   let r = Math.random() * total;
@@ -385,20 +469,7 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
       const { prize, company, tier } = result;
       reservedPrize = prize.id;
       const companyId = company.id;
-      const expiresAt = new Date(Date.now() + PRIZE_TTL_DAYS * 86400000).toISOString();
-
-      // Il codice è unique: in caso (rarissimo) di collisione riprova
-      let row;
-      for (let attempt = 0; attempt < 3 && !row; attempt++) {
-        const { data, error } = await supabase
-          .from('user_premi')
-          .insert([{ user_id: userId, prize_id: prize.id, company_id: companyId, code: generateCode(), expires_at: expiresAt }])
-          .select('id, code, won_at, expires_at')
-          .single();
-        if (error && error.code !== '23505') throw error;
-        row = data;
-      }
-      if (!row) throw new Error('Impossibile generare il codice');
+      const { row } = await issueWin({ userId, prize, companyId });
 
       logEvent({ type: 'spin', user_id: userId, company_id: companyId, meta: result.meta });
       const draw = await drawInfoForPrize(prize.id, userId);
@@ -408,6 +479,7 @@ app.post('/spin', requireAuth, spinLimiter, async (req, res) => {
         company_id: companyId,
         prize_id: prize.id,
         code: row.code,
+        coupon_code: row.coupon_code ?? null,
         won_at: row.won_at,
         expires_at: row.expires_at,
         won: true,
@@ -535,11 +607,10 @@ app.get('/referral/me', requireAuth, async (req, res) => {
 // GET /user/premi — premi vinti dall'utente, più recenti prima
 app.get('/user/premi', requireAuth, async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('user_premi')
-      .select('id, code, won_at, expires_at, used, prize:prizes(id, name), company:companies(id, name, website, color)')
-      .eq('user_id', req.user.id)
-      .order('won_at', { ascending: false });
+    const q = (cols) => supabase.from('user_premi').select(cols).eq('user_id', req.user.id).order('won_at', { ascending: false });
+    const rel = 'prize:prizes(id, name), company:companies(id, name, website, color)';
+    let { data, error } = await q(`id, code, coupon_code, won_at, expires_at, used, ${rel}`);
+    if (error && isMissingColumn(error)) ({ data, error } = await q(`id, code, won_at, expires_at, used, ${rel}`));
     if (error) throw error;
     res.json({ premi: data });
   } catch (err) {
@@ -2345,6 +2416,176 @@ app.patch('/admin/discount-codes/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ========== COLLABORAZIONI (ADMIN): tipo di accordo e regole dei codici ==========
+const COLLAB_MISSING = 'Per attivare la gestione delle collaborazioni serve la migrazione 015 (supabase/migrations/015_collaborations.sql).';
+const collabMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /collaborations|collaboration_coupons|collaboration_log|schema cache/i.test(e.message || ''));
+const RULE_KEYS = ['contract_type', 'code_prefix', 'code_style', 'code_length', 'code_group', 'serial_pad', 'serial_next', 'ttl_days', 'coupon_mode', 'fixed_coupon', 'notes'];
+
+const collabLog = async (companyId, actorId, action, detail) => {
+  try { await supabase.from('collaboration_log').insert([{ company_id: companyId, actor_id: actorId ?? null, action, detail: detail ?? null }]); } catch { /* il registro non deve bloccare */ }
+};
+
+const couponCounts = async (companyId) => {
+  const { data } = await supabase.from('collaboration_coupons').select('assigned_win_id').eq('company_id', companyId).limit(20000);
+  const rows = data || [];
+  const assigned = rows.filter((r) => r.assigned_win_id).length;
+  return { free: rows.length - assigned, assigned, total: rows.length };
+};
+
+// GET /admin/collaborations — tutte le aziende con il loro accordo
+app.get('/admin/collaborations', requireAdmin, async (req, res) => {
+  try {
+    const { data: companies, error } = await supabase.from('companies').select('*').order('name');
+    if (error) throw error;
+    const { data: collabs, error: ce } = await supabase.from('collaborations').select('*');
+    if (ce) {
+      if (collabMissing(ce)) return res.json({ items: [], missing_migration: true });
+      throw ce;
+    }
+    const { data: coupons } = await supabase.from('collaboration_coupons').select('company_id, assigned_win_id').limit(50000);
+    const cnt = {};
+    for (const c of coupons || []) {
+      const o = (cnt[c.company_id] ||= { free: 0, assigned: 0 });
+      if (c.assigned_win_id) o.assigned++; else o.free++;
+    }
+    const byCo = Object.fromEntries((collabs || []).map((c) => [c.company_id, c]));
+    const items = companies.filter((c) => !c.is_platform).map((c) => ({
+      company: { id: c.id, name: c.name, logo_url: c.logo_url ?? null, color: c.color ?? null },
+      collaboration: byCo[c.id] ?? null,
+      sponsor_status: c.sponsor_status ?? null,
+      sponsor_start: c.sponsor_start ?? null,
+      sponsor_end: c.sponsor_end ?? null,
+      sponsor_fee: c.sponsor_fee ?? null,
+      coupons: cnt[c.id] ?? { free: 0, assigned: 0 },
+    }));
+    res.json({ items, missing_migration: false });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /admin/collaborations/:companyId — dettaglio: regole, anteprima codici, registro modifiche
+app.get('/admin/collaborations/:companyId', requireAdmin, async (req, res) => {
+  try {
+    if (!UUID_RE.test(req.params.companyId)) return res.status(404).json({ error: 'Azienda non trovata' });
+    const { data: co, error } = await supabase.from('companies').select('*').eq('id', req.params.companyId).maybeSingle();
+    if (error) throw error;
+    if (!co) return res.status(404).json({ error: 'Azienda non trovata' });
+    const rule = await loadCollab(co.id);
+    const { data: logRows, error: le } = await supabase.from('collaboration_log').select('id, action, detail, created_at, actor_id').eq('company_id', co.id).order('created_at', { ascending: false }).limit(12);
+    if (le && collabMissing(le)) return res.status(409).json({ error: COLLAB_MISSING });
+    const actorIds = [...new Set((logRows || []).map((l) => l.actor_id).filter(Boolean))];
+    const { data: actors } = actorIds.length ? await supabase.from('users').select('id, nome, cognome').in('id', actorIds) : { data: [] };
+    const actorBy = Object.fromEntries((actors || []).map((a) => [a.id, { nome: a.nome, cognome: a.cognome }]));
+    const log = (logRows || []).map(({ actor_id, ...l }) => ({ ...l, actor: actorBy[actor_id] ?? null }));
+    const counts = await couponCounts(co.id);
+    const { count: wins } = await supabase.from('user_premi').select('id', { count: 'exact', head: true }).eq('company_id', co.id);
+    res.json({
+      company: { id: co.id, name: co.name },
+      rule: Object.fromEntries(RULE_KEYS.map((k) => [k, rule[k] ?? null])),
+      saved: rule.exists,
+      sponsor: { status: co.sponsor_status ?? null, start: co.sponsor_start ?? null, end: co.sponsor_end ?? null, fee: co.sponsor_fee ?? null },
+      coupons: counts,
+      wins: wins ?? 0,
+      examples: Array.from({ length: 3 }, (_, i) => buildCode(rule, Number(rule.serial_next || 1) + i)),
+      log: log || [],
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PUT /admin/collaborations/:companyId — salva tipo di accordo, durata e regole dei codici
+app.put('/admin/collaborations/:companyId', requireAdmin, async (req, res) => {
+  try {
+    const id = req.params.companyId;
+    if (!UUID_RE.test(id)) return res.status(404).json({ error: 'Azienda non trovata' });
+    const b = req.body || {};
+    const prev = await loadCollab(id);
+    const int = (v, min, max, label) => {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < min || n > max) throw Object.assign(new Error(`${label}: valore tra ${min} e ${max}`), { status: 400 });
+      return n;
+    };
+    const rule = {
+      contract_type: b.contract_type ?? prev.contract_type,
+      code_prefix: cleanPrefix(b.code_prefix ?? prev.code_prefix),
+      code_style: b.code_style ?? prev.code_style,
+      code_length: int(b.code_length ?? prev.code_length, 4, 16, 'Lunghezza codice'),
+      code_group: int(b.code_group ?? prev.code_group, 0, 8, 'Gruppi di caratteri'),
+      serial_pad: int(b.serial_pad ?? prev.serial_pad, 3, 10, 'Cifre del seriale'),
+      serial_next: int(b.serial_next ?? prev.serial_next, 1, 2000000000, 'Prossimo numero seriale'),
+      ttl_days: int(b.ttl_days ?? prev.ttl_days, 1, 730, 'Validità dei codici (giorni)'),
+      coupon_mode: b.coupon_mode ?? prev.coupon_mode,
+      fixed_coupon: b.fixed_coupon === undefined ? prev.fixed_coupon : (String(b.fixed_coupon || '').trim().slice(0, 40) || null),
+      notes: b.notes === undefined ? prev.notes : (String(b.notes || '').slice(0, 2000) || null),
+    };
+    if (!COLLAB_TYPES.includes(rule.contract_type)) return res.status(400).json({ error: 'Tipologia di accordo non valida' });
+    if (!['random', 'sequential'].includes(rule.code_style)) return res.status(400).json({ error: 'Stile del codice non valido' });
+    if (!['none', 'fixed', 'list'].includes(rule.coupon_mode)) return res.status(400).json({ error: 'Tipo di codice sconto non valido' });
+    if (rule.code_prefix.length < 2) return res.status(400).json({ error: 'Il prefisso deve avere almeno 2 caratteri (lettere o numeri)' });
+    if (rule.coupon_mode === 'fixed' && !rule.fixed_coupon) return res.status(400).json({ error: 'Inserisci il codice sconto fisso' });
+    if (rule.code_style === 'sequential') {
+      const { data: clash } = await supabase.from('collaborations').select('company_id').eq('code_prefix', rule.code_prefix).eq('code_style', 'sequential').neq('company_id', id).limit(1);
+      if (clash?.length) return res.status(409).json({ error: 'Questo prefisso seriale è già usato da un\'altra azienda: scegline uno diverso' });
+    }
+    const { error } = await supabase.from('collaborations').upsert({ company_id: id, ...rule, updated_by: req.user.id, updated_at: new Date().toISOString() });
+    if (error) {
+      if (collabMissing(error)) return res.status(409).json({ error: COLLAB_MISSING });
+      throw error;
+    }
+
+    // durata e compenso restano nella scheda sponsor dell'azienda (un'unica fonte)
+    const upd = {};
+    for (const k of ['sponsor_start', 'sponsor_end']) {
+      if (b[k] === undefined) continue;
+      if (b[k] === null || b[k] === '') upd[k] = null;
+      else if (typeof b[k] === 'string' && DATE_RE.test(b[k])) upd[k] = b[k];
+      else return res.status(400).json({ error: 'Data non valida' });
+    }
+    if (b.sponsor_fee !== undefined) {
+      if (b.sponsor_fee === null || b.sponsor_fee === '') upd.sponsor_fee = null;
+      else { const n = Number(b.sponsor_fee); if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: 'Importo non valido' }); upd.sponsor_fee = n; }
+    }
+    if (upd.sponsor_start && upd.sponsor_end && upd.sponsor_end < upd.sponsor_start) return res.status(400).json({ error: 'La data di fine è precedente a quella di inizio' });
+    if (Object.keys(upd).length) await supabase.from('companies').update(upd).eq('id', id);
+
+    const changed = {};
+    for (const k of RULE_KEYS) if ((prev[k] ?? null) !== (rule[k] ?? null)) changed[k] = { da: prev[k] ?? null, a: rule[k] ?? null };
+    await collabLog(id, req.user.id, prev.exists ? 'regole aggiornate' : 'accordo creato', { changed, ...upd });
+    res.json({ ok: true });
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// POST /admin/collaborations/:companyId/coupons — aggiunge codici sconto all'elenco dell'azienda
+app.post('/admin/collaborations/:companyId/coupons', requireAdmin, async (req, res) => {
+  try {
+    const id = req.params.companyId;
+    if (!UUID_RE.test(id)) return res.status(404).json({ error: 'Azienda non trovata' });
+    const raw = Array.isArray(req.body?.codes) ? req.body.codes : String(req.body?.codes || '').split(/[\n,;]+/);
+    const codes = [...new Set(raw.map((c) => String(c).trim()).filter((c) => c && c.length <= 40))];
+    if (!codes.length) return res.status(400).json({ error: 'Nessun codice valido da aggiungere' });
+    if (codes.length > 5000) return res.status(400).json({ error: 'Massimo 5000 codici per volta' });
+    const { data: existing } = await supabase.from('collaboration_coupons').select('code').eq('company_id', id).in('code', codes.slice(0, 1000));
+    const have = new Set((existing || []).map((e) => e.code));
+    const fresh = codes.filter((c) => !have.has(c));
+    for (let i = 0; i < fresh.length; i += 500) {
+      const { error } = await supabase.from('collaboration_coupons').upsert(fresh.slice(i, i + 500).map((code) => ({ company_id: id, code })), { onConflict: 'company_id,code', ignoreDuplicates: true });
+      if (error) { if (collabMissing(error)) return res.status(409).json({ error: COLLAB_MISSING }); throw error; }
+    }
+    await collabLog(id, req.user.id, 'codici sconto aggiunti', { aggiunti: fresh.length, gia_presenti: codes.length - fresh.length });
+    res.json({ ok: true, added: fresh.length, skipped: codes.length - fresh.length, coupons: await couponCounts(id) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// DELETE /admin/collaborations/:companyId/coupons — svuota i codici sconto non ancora assegnati
+app.delete('/admin/collaborations/:companyId/coupons', requireAdmin, async (req, res) => {
+  try {
+    const id = req.params.companyId;
+    if (!UUID_RE.test(id)) return res.status(404).json({ error: 'Azienda non trovata' });
+    const { error } = await supabase.from('collaboration_coupons').delete().eq('company_id', id).is('assigned_win_id', null);
+    if (error) throw error;
+    await collabLog(id, req.user.id, 'codici sconto liberi rimossi', null);
+    res.json({ ok: true, coupons: await couponCounts(id) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ========== PARTNER REQUESTS MANAGEMENT (ADMIN) ==========
 // GET /admin/partner-requests — List all pending partner signup requests
 app.get('/admin/partner-requests', requireStaff, async (req, res) => {
@@ -2619,6 +2860,27 @@ app.get('/partner/codes', requirePartner, async (req, res) => {
     res.json({
       codes,
       totals: { active: codes.filter((c) => c.status === 'attivo').length, uses: codes.reduce((a, c) => a + (Number(c.used_count) || 0), 0) },
+    });
+  } catch (err) { partnerFail(res, err); }
+});
+
+// GET /partner/collaboration — il proprio accordo, SOLO in lettura (le regole le decide l'admin)
+app.get('/partner/collaboration', requirePartner, async (req, res) => {
+  try {
+    const companyId = await partnerCompanyId(req);
+    const rule = await loadCollab(companyId);
+    const { data: co } = await supabase.from('companies').select('sponsor_start, sponsor_end').eq('id', companyId).maybeSingle();
+    const counts = rule.coupon_mode === 'list' ? await couponCounts(companyId) : null;
+    res.json({
+      configured: rule.exists,
+      contract_type: rule.contract_type,
+      example: buildCode(rule, rule.serial_next),
+      ttl_days: rule.ttl_days,
+      coupon_mode: rule.coupon_mode,
+      fixed_coupon: rule.coupon_mode === 'fixed' ? rule.fixed_coupon : null,
+      coupons_free: counts?.free ?? null,
+      start: co?.sponsor_start ?? null,
+      end: co?.sponsor_end ?? null,
     });
   } catch (err) { partnerFail(res, err); }
 });

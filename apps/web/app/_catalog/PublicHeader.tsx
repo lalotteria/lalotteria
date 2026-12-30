@@ -1,5 +1,6 @@
 'use client';
 
+import { useHeaderScrolled, headerInner, headerWide, headerPill, headerBackdrop } from '../../lib/useHeaderScrolled';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -8,15 +9,8 @@ import { Search } from 'lucide-react';
 // Header pubblico: trasparente in cima, pillola staccata dai bordi quando si scorre
 export default function PublicHeader({ onLogin, onRegister }: { onLogin?: () => void; onRegister?: () => void }) {
   const pathname = usePathname();
-  const [scrolled, setScrolled] = useState(false);
+  const scrolled = useHeaderScrolled();
   const [user, setUser] = useState<{ nome: string } | null>(null);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   useEffect(() => {
     try {
@@ -32,7 +26,9 @@ export default function PublicHeader({ onLogin, onRegister }: { onLogin?: () => 
 
   return (
     <header className="fixed top-0 inset-x-0 z-30 px-3 md:px-6 pt-3">
-      <div className={`mx-auto flex items-center justify-between gap-4 transition-all duration-300 ease-out ${scrolled ? 'max-w-5xl rounded-full px-4 md:px-6 py-2.5 bg-navy-dark/70 backdrop-blur-xl border border-white/10 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)]' : 'max-w-7xl px-2 md:px-4 py-4 border border-transparent'}`}>
+      <div className={`${headerInner} ${scrolled ? headerPill : headerWide}`}>
+
+        <span aria-hidden className={headerBackdrop(scrolled)} />
         <Link href={home} className="font-baloo font-bold text-2xl tracking-tight"><span className="text-orange text-glow">La</span>Lotteria</Link>
         <nav className="hidden md:flex gap-8" aria-label="Principale">
           <Link href="/aziende" className={`${link} inline-flex items-center gap-1.5`}><Search size={15} aria-hidden /> Cerca</Link>

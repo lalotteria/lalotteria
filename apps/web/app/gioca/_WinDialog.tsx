@@ -5,7 +5,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { CalendarClock, ExternalLink, Gift, MapPin, ScanLine, Sparkles, Ticket } from 'lucide-react';
 import ShareReferral from '../_catalog/ShareReferral';
 import Modal, { CopyButton, ease } from '../app/_components/Modal';
-import { formatDate, type SpinLoss, type SpinResult } from '../../lib/api';
+import { copyText, formatDate, type SpinLoss, type SpinResult } from '../../lib/api';
+import QrCode from '../app/_components/QrCode';
 
 const webUrl = (v: string) => (v.startsWith('http') ? v : `https://${v}`);
 
@@ -81,7 +82,15 @@ export default function WinDialog({ open, onClose, win, loss, shareKey, logo }: 
             <div className="relative mt-4 w-full max-w-sm rounded-2xl border border-dashed border-gold/60 bg-[#0a1540]/85 px-4 py-3 backdrop-blur">
               <p className="text-[11px] uppercase tracking-[0.2em] text-muted mb-1.5">Il tuo codice</p>
               <CopyButton text={win.code} className="w-full justify-between text-xl" />
-              <p className="mt-2 inline-flex items-center gap-2 text-xs text-muted"><CalendarClock size={15} aria-hidden /> Valido fino al <b className="text-white">{formatDate(win.expires_at)}</b></p>
+              <div className="mt-3 flex items-center gap-3 text-left">
+                <QrCode code={win.code} size={64} className="shrink-0" />
+                <div className="min-w-0 text-xs text-muted">
+                  <p className="inline-flex items-center gap-1.5"><CalendarClock size={14} aria-hidden /> Valido fino al <b className="text-white">{formatDate(win.expires_at)}</b></p>
+                  {win.coupon_code
+                    ? <p className="mt-1.5">Codice sconto: <button type="button" onClick={() => void copyText(win.coupon_code!)} className="font-mono font-bold text-gold hover:underline" title="Copia">{win.coupon_code}</button></p>
+                    : <p className="mt-1.5">Mostra il QR o il codice al personale.</p>}
+                </div>
+              </div>
             </div>
           </Hero>
 

@@ -41,6 +41,7 @@ export type SpinResult = {
   company_id: string;
   prize_id: string;
   code: string;
+  coupon_code?: string | null;
   won_at: string;
   expires_at: string;
   prize: Prize;
@@ -63,6 +64,7 @@ export type SpinLoss = {
 export type UserPremio = {
   id: string;
   code: string;
+  coupon_code?: string | null;
   won_at: string;
   expires_at: string;
   used: boolean;
