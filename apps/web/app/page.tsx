@@ -114,7 +114,7 @@ export default function Home() {
   useEffect(() => {
     fetch(`${API_URL}/demo/status`).then((r) => r.json()).then((d) => setDemoOn(!!(d.enabled && d.seeded))).catch(() => {});
   }, []);
-  const demoLogin = async (profile: 'utente' | 'partner') => {
+  const demoLogin = async (profile: 'utente' | 'partner' | 'base') => {
     setDemoBusy(profile); setAuthError(null);
     try {
       const r = await fetch(`${API_URL}/demo/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile }) });

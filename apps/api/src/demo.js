@@ -7,6 +7,8 @@ export const DEMO_DOMAIN = 'demo.lalotteria.test';
 export const DEMO_PROFILES = {
   // solo due profili a un clic. L'amministratore entra con le sue credenziali (non esiste un admin demo).
   partner: { email: `demo.partner@${DEMO_DOMAIN}`, nome: 'Cinquantasei', cognome: '56', role: 'partner' },
+  // azienda già presente nel catalogo ma NON partner: nessun pacchetto, non è in vetrina, ruota generica (serve a confrontare le due viste)
+  base: { email: `demo.base@${DEMO_DOMAIN}`, nome: 'Moda', cognome: 'Urbana', role: 'partner' },
   utente: { email: `demo.utente@${DEMO_DOMAIN}`, nome: 'Alessandro', cognome: 'Cairo', role: 'user' },
 };
 
@@ -68,6 +70,7 @@ const SPEC = {
 };
 const OVERRIDE = {
   'Cinquantasei 56': ['attiva', 'Premium', 450, { note: 'Azienda reale (negozio di abbigliamento donna, Codogno): è l\'account partner della demo.' }],
+  'Moda Urbana': ['attiva', null, null, { note: 'Profilo demo «azienda non partner»: è nel catalogo e nella ruota generica, ma senza pacchetto, vetrina né ruota personalizzata.' }],
   'Fit Club Adriatico': ['attiva', 'Premium', 450, { end: 9, note: 'Rinnovo da proporre: ha chiesto più visibilità nel weekend.' }],
   'Studio Yoga Luna': ['trattativa', null, null, { followup: -1, note: 'Preventivo inviato, aspetta risposta dalla titolare.' }],
   'Basket Arena Club': ['pausa', 'Base', 150, { note: 'In pausa fino a settembre (stagione chiusa).' }],
@@ -234,6 +237,7 @@ export async function seedDemo(supabase) {
 
   // 6. codici sconto dell'azienda partner della demo (Cinquantasei 56)
   const partnerCompany = byName['Cinquantasei 56'];
+  const baseCompany = byName['Moda Urbana'];
   must(await supabase.from('discount_codes').insert([
     { company_id: partnerCompany.id, code: 'CINQUANTASEI10', validation_method: 'manual', discount_type: 'percentage', discount_value: 10, max_uses: 100, used_count: 14, is_active: true, valid_until: day(60) },
     { company_id: partnerCompany.id, code: 'VIAROMA20', validation_method: 'manual', discount_type: 'percentage', discount_value: 20, max_uses: 30, used_count: 6, is_active: true, valid_until: day(30) },
@@ -262,7 +266,7 @@ export async function seedDemo(supabase) {
   const profileRows = Object.entries(DEMO_PROFILES).map(([key, p]) => ({
     email: p.email, nome: p.nome, cognome: p.cognome, role: p.role, password_hash: hash, is_demo: true, is_active: true,
     referral_code: refCode(), bonus_spins: key === 'utente' ? 1 : 0, marketing_consent: key === 'utente',
-    company_id: key === 'partner' ? partnerCompany.id : null,
+    company_id: key === 'partner' ? partnerCompany.id : key === 'base' ? baseCompany.id : null,
     partner_contact_consent: key === 'utente', consent_at: key === 'utente' ? new Date().toISOString() : null,
   }));
   const fillerRows = FILLERS.map(([nome, cognome], i) => ({
@@ -295,6 +299,13 @@ export async function seedDemo(supabase) {
       const when = isoDaysAgo(rnd(0, 13), rnd(9, 21));
       wins.push({ user_id: u.id, prize_id: p.id, company_id: partnerCompany.id, code: (() => { const c = code().slice(5); return `C56-${c.slice(0, 4)}-${c.slice(4)}`; })(), coupon_code: 'CINQUANTASEI10', won_at: when, expires_at: new Date(Date.now() + 25 * 86400000).toISOString(), used, redeemed_at: used ? new Date(Date.parse(when) + rnd(1, 5) * 86400000 > Date.now() ? Date.now() : Date.parse(when) + rnd(1, 5) * 86400000).toISOString() : null });
     }
+  });
+  // poche vincite anche per l'azienda non partner: il portale non deve risultare vuoto
+  const basePrizes = prizes.filter((p) => p.company_id === baseCompany.id && p.tier <= 3);
+  if (basePrizes.length) players.filter((u) => u.id !== utente.id).slice(30, 36).forEach((u, i) => {
+    const p = basePrizes[rnd(0, basePrizes.length - 1)];
+    const used = i % 3 === 0;
+    wins.push({ user_id: u.id, prize_id: p.id, company_id: baseCompany.id, code: code(), won_at: isoDaysAgo(rnd(0, 9), rnd(9, 21)), expires_at: new Date(Date.now() + 25 * 86400000).toISOString(), used, redeemed_at: used ? new Date().toISOString() : null });
   });
   for (const part of chunk(wins, 100)) must(await insertLoose(supabase, 'user_premi', part), 'vincite demo');
   const perPrize = {};

@@ -38,16 +38,16 @@ export default function PrivateWheelsDeck({ companies, canSpin }: { companies: C
   };
 
   const body = (c: Company, i: number) => (
-    <div className="h-full rounded-[1.75rem] p-5 flex flex-col text-left text-navy-dark bg-gradient-to-br from-orange via-[#ff8a1f] to-gold shadow-[0_18px_40px_-14px_rgba(0,0,0,0.6)] ring-1 ring-white/30">
-      <Ruota size={90} strokeWidth={1.2} className="absolute -right-5 -top-5 text-white/25 pointer-events-none" />
+    <div className="h-full rounded-[1.75rem] p-5 flex flex-col text-left text-white bg-gradient-to-br from-[#3a6df0] to-[#1b3fa8] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.65)] ring-1 ring-white/25">
+      <Ruota size={90} strokeWidth={1.2} className="absolute -right-5 -top-5 text-white/15 pointer-events-none" />
       <div className="relative flex items-center gap-3">
         <span className="rounded-2xl bg-white p-0.5 shadow-md"><CompanyLogo company={c} index={i} size={52} /></span>
         <div className="min-w-0">
           <p className="font-baloo font-bold text-xl leading-tight truncate">{c.name}</p>
-          <p className="text-sm font-semibold text-navy-dark/70 inline-flex items-center gap-1"><Gift size={14} /> {c.prizes.length} {c.prizes.length === 1 ? 'premio certo' : 'premi certi'}</p>
+          <p className="text-sm text-white/75 inline-flex items-center gap-1"><Gift size={14} /> {c.prizes.length} {c.prizes.length === 1 ? 'premio certo' : 'premi certi'}</p>
         </div>
       </div>
-      <span className="relative mt-auto inline-flex items-center justify-center gap-2 rounded-full bg-navy-dark text-white px-5 py-2.5 text-sm font-bold">
+      <span className="relative mt-auto inline-flex items-center justify-center gap-2 rounded-full bg-orange text-white px-5 py-2.5 text-sm font-bold">
         {canSpin ? 'Gira la sua ruota' : 'Apri la sua ruota'} <ArrowRight size={16} aria-hidden />
       </span>
     </div>

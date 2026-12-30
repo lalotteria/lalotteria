@@ -63,10 +63,11 @@ export function AuthAside({ mode }: { mode: AsideMode }) {
 }
 
 // Scelta del profilo demo: solo titolo e nome, niente descrizioni
-export function ProfileChooser({ busy, onPick, onAdmin }: { busy: string | null; onPick: (profile: 'utente' | 'partner') => void; onAdmin: () => void }) {
-  const rows: { id: 'utente' | 'partner' | 'admin'; title: string; name?: string; Icon: React.ElementType; tone: string }[] = [
+export function ProfileChooser({ busy, onPick, onAdmin }: { busy: string | null; onPick: (profile: 'utente' | 'partner' | 'base') => void; onAdmin: () => void }) {
+  const rows: { id: 'utente' | 'partner' | 'base' | 'admin'; title: string; name?: string; Icon: React.ElementType; tone: string }[] = [
     { id: 'utente', title: 'Utente', name: 'Alessandro Cairo', Icon: User, tone: 'from-orange/35 to-gold/10' },
     { id: 'partner', title: 'Azienda partner', name: 'Cinquantasei 56', Icon: Store, tone: 'from-emerald-400/30 to-gold/10' },
+    { id: 'base', title: 'Azienda non partner', name: 'Moda Urbana', Icon: Store, tone: 'from-sky-400/30 to-gold/10' },
     { id: 'admin', title: 'Amministratore', Icon: ShieldCheck, tone: 'from-fuchsia-400/30 to-gold/10' },
   ];
   return (
