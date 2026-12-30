@@ -75,8 +75,8 @@ export function ProfileChooser({ busy, onPick, onAdmin }: { busy: string | null;
             {busy === id ? <Loader2 size={22} className="animate-spin text-gold" /> : <Icon size={22} className="text-gold" aria-hidden />}
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block font-baloo font-bold text-xl leading-tight">{title}</span>
-            {name && <span className="block text-sm text-muted">{name}</span>}
+            <span className="block font-baloo font-bold text-xl leading-tight">{name ?? title}</span>
+            {name && <span className="block text-sm text-muted">{title}</span>}
           </span>
           <ArrowRight size={18} className="text-muted group-hover:text-gold group-hover:translate-x-0.5 transition" aria-hidden />
         </button>
