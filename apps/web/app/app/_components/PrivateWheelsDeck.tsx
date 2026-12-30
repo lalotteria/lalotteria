@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import type { Company } from '../../../lib/api';
+import { companyColor, type Company } from '../../../lib/api';
 import { CompanyLogo } from '../../_catalog/CompanyCard';
-import { Gift, Ruota } from '../../_catalog/Icons';
+import { Gift } from '../../_catalog/Icons';
 
 // Le ruote private come un mazzo di carte impilate: quella davanti è la scelta, le altre fanno capolino da dietro.
 // Si scorre in modo ciclico (swipe, frecce, clic su una carta dietro) e parte da solo finché non ci si passa sopra.
@@ -38,8 +38,13 @@ export default function PrivateWheelsDeck({ companies, canSpin }: { companies: C
   };
 
   const body = (c: Company, i: number) => (
-    <div className="h-full rounded-[1.75rem] p-5 flex flex-col text-left text-white bg-gradient-to-br from-[#3a6df0] to-[#1b3fa8] shadow-[0_18px_40px_-14px_rgba(0,0,0,0.65)] ring-1 ring-white/25">
-      <Ruota size={90} strokeWidth={1.2} className="absolute -right-5 -top-5 text-white/15 pointer-events-none" />
+    <div className="relative h-full overflow-hidden rounded-[1.75rem] p-5 flex flex-col text-left text-white bg-[#14328a] border border-white/20 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.65)]">
+      {/* il logo dell'azienda, sfumato nel blu della card */}
+      {c.logo_url
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={c.logo_url} alt="" aria-hidden className="absolute -right-10 -top-10 h-56 w-56 object-cover blur-2xl opacity-60 pointer-events-none" />
+        : <span aria-hidden className="absolute -right-10 -top-10 h-48 w-48 rounded-full blur-3xl opacity-50 pointer-events-none" style={{ backgroundColor: companyColor(c, i) }} />}
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-br from-transparent via-[#14328a]/60 to-[#0f2670]/90 pointer-events-none" />
       <div className="relative flex items-center gap-3">
         <span className="rounded-2xl bg-white p-0.5 shadow-md"><CompanyLogo company={c} index={i} size={52} /></span>
         <div className="min-w-0">
