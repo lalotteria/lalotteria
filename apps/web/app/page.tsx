@@ -334,7 +334,7 @@ export default function Home() {
   50% { opacity: 1; }
 }
 
-header { animation: slideDown 0.6s ease-out forwards; }
+header { animation: slideDown 0.6s ease-out; }
 @media (prefers-reduced-motion: reduce) { header { animation: none; } }
 `}</style>
 
